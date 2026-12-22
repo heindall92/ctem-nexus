@@ -43,7 +43,7 @@ function fixPlanAnterior(result: EngineResult, findings: Finding[], limit = 10):
     chosen.push(s.id);
     steps.push({ ids: [s.id], newlyBroken: 0, cumulativeBroken: broken, score: s.score });
   }
-  return { steps, totalPaths: g.paths.length, unbreakable: g.paths.length - allCut };
+  return { steps, totalPaths: g.paths.length, unbreakable: g.paths.length - allCut, partial: g.truncated };
 }
 
 /** Grafo aleatorio reproducible: aristas de uno o varios hallazgos (algunos inactivos) y aristas manuales. */

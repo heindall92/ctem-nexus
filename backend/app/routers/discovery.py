@@ -4,6 +4,7 @@ from __future__ import annotations
 import csv
 import io
 import ipaddress
+import json
 import re
 from typing import Optional
 
@@ -11,6 +12,8 @@ import defusedxml.ElementTree as ET
 from defusedxml import DefusedXmlException, DTDForbidden
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
+
+from ..importadores.bloodhound import huella, parse_bloodhound
 
 router = APIRouter(prefix="/api/v1/discovery", tags=["2 · Descubrimiento"])
 
@@ -191,14 +194,14 @@ def parse_nmap_xml_content(content: bytes | str) -> dict:
         # Generación de hallazgos asociados al activo
         # 1. CVEs descubiertos mediante scripts NSE
         for cve in sorted(detected_cves):
-            finding_id = f"F-NMAP-{len(findings) + 1:03d}"
+            finding_id = f"F-NMAP-{huella(f'{ip_addr}|{cve}')}"
             findings.append({
                 "id": finding_id,
                 "title": f"Vulnerabilidad {cve} en {hostname}",
                 "kind": "cve",
                 "cve": cve,
                 "cvss": 7.5,
-                "epss": 0.5,
+                "epss": None,
                 "kev": False,
                 "exploitPublic": True,
                 "assetId": asset_id,
@@ -211,7 +214,7 @@ def parse_nmap_xml_content(content: bytes | str) -> dict:
         # 2. Protocolos inseguros en texto claro
         if 23 in port_numbers:
             findings.append({
-                "id": f"F-NMAP-TELNET-{len(findings) + 1:03d}",
+                "id": f"F-NMAP-TELNET-{huella(ip_addr)}",
                 "title": f"Servicio Telnet sin cifrar en {hostname}",
                 "kind": "configuracion",
                 "cve": None,
@@ -229,7 +232,7 @@ def parse_nmap_xml_content(content: bytes | str) -> dict:
         # 3. Exposición de SMB en hosts no controladores
         if 445 in port_numbers and not is_dc:
             findings.append({
-                "id": f"F-NMAP-SMB-{len(findings) + 1:03d}",
+                "id": f"F-NMAP-SMB-{huella(ip_addr)}",
                 "title": f"Puerto SMB expuesto en {hostname}",
                 "kind": "configuracion",
                 "cve": None,
@@ -244,7 +247,7 @@ def parse_nmap_xml_content(content: bytes | str) -> dict:
                 "leadsTo": [],
             })
 
-    ranges = [{"id": f"r-nmap-{i + 1}", "cidr": cidr, "label": f"Subred descubierta {cidr}", "inScope": True} for i, cidr in enumerate(sorted(discovered_subnets))]
+    ranges = [{"id": f"r-nmap-{huella(cidr)}", "cidr": cidr, "label": f"Subred descubierta {cidr}", "inScope": True} for cidr in sorted(discovered_subnets)]
 
     return {
         "message": f"Escaneo de Nmap procesado: {len(assets)} activos y {len(findings)} hallazgos.",
@@ -320,186 +323,24 @@ async def upload_nmap_scan(file: UploadFile = File(...)) -> dict:
         raise HTTPException(status_code=500, detail="Error interno procesando el archivo.") from e
 
 
-class BloodHoundImport(BaseModel):
-    data: Optional[list] = None
-    computers: Optional[list] = None
-    users: Optional[list] = None
-    meta: Optional[dict] = None
-    raw: Optional[str] = None
-
-
-def _texto(v: object) -> str:
-    """Texto de un valor de un fichero ajeno; cualquier otra cosa (lista, objeto, nulo) cuenta como vacío."""
-    return str(v) if isinstance(v, (str, int, float)) and not isinstance(v, bool) else ""
-
-
-def parse_bloodhound_json_content(content: str | bytes) -> dict:
-    """Parsea el reporte JSON de BloodHound / SharpHound para Active Directory."""
-    import json
-    if isinstance(content, bytes):
-        content = content.decode("utf-8", errors="replace")
-
+def _bloodhound(textos: list[str]) -> dict:
     try:
-        payload = json.loads(content)
-    except Exception:
-        raise HTTPException(status_code=400, detail="El contenido no es un JSON válido de BloodHound.")
-
-    if isinstance(payload, dict):
-        payload = next((payload[k] for k in ("data", "computers", "users") if isinstance(payload.get(k), list) and payload[k]), [])
-    # Un nulo o un número suelto no es un objeto del directorio: se salta, como en el motor local.
-    items = [i for i in payload if isinstance(i, dict)] if isinstance(payload, list) else []
-    if not items:
-        raise HTTPException(status_code=400, detail="No se encontraron objetos de Active Directory en el archivo.")
-
-    assets = []
-    findings = []
-    edges = []
-    dc_id = None
-    comp_map = {}
-
-    for item in items:
-        props = next((p for p in (item.get("Properties"), item.get("properties")) if isinstance(p, dict)), item)
-        name = _texto(props.get("name") or props.get("Name")).strip()
-        if not name:
-            continue
-
-        clean_name = re.sub(r"^[^\\]*\\", "", name)
-        clean_name = re.sub(r"@[^.]+.*$", "", clean_name).strip()
-
-        os_str = _texto(props.get("operatingsystem") or props.get("OperatingSystem")).lower()
-        is_comp = bool(props.get("operatingsystem") or _texto(props.get("PrimaryGroupSID")).endswith("-516") or "$" in name)
-        high_val = bool(props.get("highvalue"))
-        unconstrained = bool(props.get("unconstraineddelegation") or props.get("UnconstrainedDelegation"))
-        primary_sid = _texto(props.get("PrimaryGroupSID") or props.get("primarygroupsid"))
-
-        if is_comp:
-            is_dc = primary_sid.endswith("-516") or "domain controller" in os_str or "DC" in name.upper()
-            safe_id = f"bh_comp_{re.sub(r'[^a-zA-Z0-9]', '_', name.lower())[:30]}"
-            if is_dc and not dc_id:
-                dc_id = safe_id
-
-            asset_type = "controlador_dominio" if is_dc else ("servidor" if "server" in os_str or high_val else "estacion")
-            crit = 5 if is_dc else (4 if high_val else (3 if "server" in os_str else 2))
-
-            tags = ["ActiveDirectory"]
-            if is_dc:
-                tags.extend(["Tier-0", "Controlador de Dominio"])
-            if unconstrained:
-                tags.append("Delegación")
-
-            assets.append({
-                "id": safe_id,
-                "name": clean_name,
-                "type": asset_type,
-                "ip": "",
-                "owner": "Administración de Sistemas / AD",
-                "criticality": crit,
-                "internetExposed": False,
-                "tags": tags[:6],
-            })
-            comp_map[name.upper()] = safe_id
-
-            if unconstrained and not is_dc:
-                findings.append({
-                    "id": f"F-BH-DEL-{len(findings) + 1:03d}",
-                    "title": f"Delegación sin restricciones en {clean_name}",
-                    "kind": "identidad",
-                    "cve": None,
-                    "cvss": 8.5,
-                    "epss": None,
-                    "kev": False,
-                    "exploitPublic": True,
-                    "assetId": safe_id,
-                    "status": "abierto",
-                    "remediation": "unconstrained_delegation",
-                    "technique": "Delegación sin restricciones (T1558)",
-                    "description": f"Equipo {name} con TrustedForDelegation habilitado.",
-                    "leadsTo": [dc_id] if dc_id else [],
-                })
-        else:
-            has_spn = bool(props.get("hasspn") or props.get("HasSPN") or props.get("serviceprincipalnames"))
-            dont_req_preauth = bool(props.get("dontreqpreauth") or props.get("DontReqPreauth"))
-
-            if has_spn or dont_req_preauth:
-                user_id = f"bh_usr_{re.sub(r'[^a-zA-Z0-9]', '_', name.lower())[:30]}"
-                assets.append({
-                    "id": user_id,
-                    "name": f"Cuenta: {clean_name}",
-                    "type": "identidad",
-                    "ip": "",
-                    "owner": "Directorio Activo",
-                    "criticality": 4 if high_val else 3,
-                    "internetExposed": False,
-                    "tags": ["ActiveDirectory", "Identidad"],
-                })
-
-                if has_spn:
-                    findings.append({
-                        "id": f"F-BH-KERB-{len(findings) + 1:03d}",
-                        "title": f"Cuenta susceptible a Kerberoasting: {clean_name}",
-                        "kind": "identidad",
-                        "cve": None,
-                        "cvss": 7.8,
-                        "epss": 0.65,
-                        "kev": False,
-                        "exploitPublic": True,
-                        "assetId": user_id,
-                        "status": "abierto",
-                        "remediation": "kerberoast",
-                        "technique": "Kerberoasting (T1558.003)",
-                        "description": f"ServicePrincipalName en {name}.",
-                        "leadsTo": [dc_id] if dc_id else [],
-                    })
-
-                if dont_req_preauth:
-                    findings.append({
-                        "id": f"F-BH-ASREP-{len(findings) + 1:03d}",
-                        "title": f"AS-REP Roasting en {clean_name}",
-                        "kind": "identidad",
-                        "cve": None,
-                        "cvss": 7.5,
-                        "epss": None,
-                        "kev": False,
-                        "exploitPublic": True,
-                        "assetId": user_id,
-                        "status": "abierto",
-                        "remediation": "weak_credentials",
-                        "technique": "AS-REP Roasting (T1558.004)",
-                        "description": f"Pre-autenticación deshabilitada en {name}.",
-                        "leadsTo": [],
-                    })
-
-    if dc_id:
-        for f in findings:
-            if not f.get("leadsTo") and f["assetId"] != dc_id:
-                f["leadsTo"] = [dc_id]
-
-    return {
-        "message": f"BloodHound procesado: {len(assets)} objetos AD y {len(findings)} hallazgos.",
-        "assets": assets,
-        "findings": findings,
-        "edges": edges,
-        "total_activos": len(assets),
-        "total_hallazgos": len(findings),
-    }
+        r = parse_bloodhound(textos)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    n, m = len(r["assets"]), len(r["findings"])
+    return {"message": f"BloodHound procesado: {n} objetos y {m} hallazgos.", **r, "total_activos": n, "total_hallazgos": m}
 
 
 @router.post("/import-bloodhound")
 def import_bloodhound_json(req: dict) -> dict:
-    """Convierte el JSON de BloodHound enviado en el body en activos, hallazgos y aristas."""
-    import json
-    return parse_bloodhound_json_content(json.dumps(req))
+    """Convierte el JSON de BloodHound o AzureHound enviado en el cuerpo en activos, hallazgos y relaciones."""
+    return _bloodhound([json.dumps(req)])
 
 
 @router.post("/bloodhound/upload")
-async def upload_bloodhound_file(file: UploadFile = File(...)) -> dict:
-    """Recibe un archivo JSON exportado por SharpHound / BloodHound y devuelve la topología procesada."""
-    if not (file.filename or "").lower().endswith(".json"):
+async def upload_bloodhound_file(file: list[UploadFile] = File(...)) -> dict:
+    """Recibe uno o varios JSON de SharpHound, BloodHound CE o AzureHound y devuelve el directorio procesado."""
+    if any(not (f.filename or "").lower().endswith(".json") for f in file):
         raise HTTPException(status_code=400, detail="El archivo debe tener extensión .json (SharpHound / BloodHound).")
-    try:
-        content = await leer_limitado(file)
-        return parse_bloodhound_json_content(content)
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail="Error interno procesando BloodHound.") from e
+    return _bloodhound([(await leer_limitado(f)).decode("utf-8-sig", errors="replace") for f in file])

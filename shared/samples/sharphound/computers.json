@@ -1,0 +1,92 @@
+{
+ "_aviso": "Exportación FICTICIA para probar CTEM-Nexus. Dominio, SID y cuentas inventados.",
+ "data": [
+  {
+   "Properties": {
+    "name": "DC01.EJEMPLO-FICTICIO.TEST",
+    "domain": "EJEMPLO-FICTICIO.TEST",
+    "operatingsystem": "Windows Server 2022 Datacenter"
+   },
+   "IsDC": true,
+   "PrimaryGroupSID": "S-1-5-21-1111111111-2222222222-3333333333-516",
+   "LocalGroups": [],
+   "Sessions": {
+    "Collected": true,
+    "Results": []
+   },
+   "Aces": [],
+   "ObjectIdentifier": "S-1-5-21-1111111111-2222222222-3333333333-1001",
+   "IsDeleted": false
+  },
+  {
+   "Properties": {
+    "name": "APP02.EJEMPLO-FICTICIO.TEST",
+    "domain": "EJEMPLO-FICTICIO.TEST",
+    "operatingsystem": "Windows Server 2019 Standard",
+    "unconstraineddelegation": true
+   },
+   "IsDC": false,
+   "PrimaryGroupSID": "S-1-5-21-1111111111-2222222222-3333333333-515",
+   "Sessions": {
+    "Collected": true,
+    "Results": []
+   },
+   "LocalGroups": [
+    {
+     "Name": "ADMINISTRATORS@APP02.EJEMPLO-FICTICIO.TEST",
+     "ObjectIdentifier": "S-1-5-21-1111111111-2222222222-3333333333-1002-544",
+     "Collected": true,
+     "Results": [
+      {
+       "ObjectIdentifier": "S-1-5-21-1111111111-2222222222-3333333333-1201",
+       "ObjectType": "Group"
+      }
+     ]
+    }
+   ],
+   "Aces": [],
+   "ObjectIdentifier": "S-1-5-21-1111111111-2222222222-3333333333-1002",
+   "IsDeleted": false
+  },
+  {
+   "Properties": {
+    "name": "PC-CONTA-07.EJEMPLO-FICTICIO.TEST",
+    "domain": "EJEMPLO-FICTICIO.TEST",
+    "operatingsystem": "Windows 11 Enterprise"
+   },
+   "IsDC": false,
+   "PrimaryGroupSID": "S-1-5-21-1111111111-2222222222-3333333333-515",
+   "Sessions": {
+    "Collected": true,
+    "Results": [
+     {
+      "UserSID": "S-1-5-21-1111111111-2222222222-3333333333-1103",
+      "ComputerSID": "S-1-5-21-1111111111-2222222222-3333333333-1003"
+     }
+    ]
+   },
+   "LocalGroups": [
+    {
+     "Name": "ADMINISTRATORS@PC-CONTA-07.EJEMPLO-FICTICIO.TEST",
+     "ObjectIdentifier": "S-1-5-21-1111111111-2222222222-3333333333-1003-544",
+     "Collected": true,
+     "Results": [
+      {
+       "ObjectIdentifier": "S-1-5-21-1111111111-2222222222-3333333333-1201",
+       "ObjectType": "Group"
+      }
+     ]
+    }
+   ],
+   "Aces": [],
+   "ObjectIdentifier": "S-1-5-21-1111111111-2222222222-3333333333-1003",
+   "IsDeleted": false
+  }
+ ],
+ "meta": {
+  "methods": 0,
+  "type": "computers",
+  "count": 3,
+  "version": 6
+ }
+}

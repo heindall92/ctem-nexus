@@ -34,12 +34,15 @@ flowchart LR
 | Motor en TypeScript sin DOM | La aplicación funciona entera sin backend; el motor se prueba con Vitest en Node. |
 | Backend FastAPI opcional | Para integrarlo en flujos (CI, SOAR, otros escáneres). Desde la 1.4.0 exige un token y sirve ella misma la interfaz. Si no responde, la interfaz vuelve al motor local y lo indica. |
 | Fichero dorado compartido | `npm run golden` lo genera desde el motor TS; `pytest` exige que Python dé exactamente lo mismo (puntuaciones, textos, rutas, resumen). |
-| Grafo en SVG propio | Sin dependencias pesadas (Cytoscape/React Flow). Disposición por columnas según la distancia BFS desde Internet. |
+| Grafo propio, en SVG y en lienzo | Sin dependencias pesadas (Cytoscape/React Flow). Columnas según la distancia desde el origen (`lib/trazado.ts`). Hasta 300 nodos es SVG con nodos enfocables; por encima, un lienzo que solo dibuja lo visible, con minimapa. La vista de tabla lleva los mismos datos para teclado y lector de pantalla. |
+| Cálculo exacto del grafo (1.5.0) | Dominadores, corte mínimo y recuento de rutas sin dependencias, en `engine/grafo.ts` y `engine/grafo.py`. Trabajan con índices enteros ordenados y costes enteros: el resultado no depende del orden de entrada ni de la coma flotante. Método y límites en [SCORING.md](SCORING.md#rutas-de-ataque-qué-es-exacto). |
+| Escenarios sobre el mismo motor (1.5.0) | `engine/escenarios.ts` traduce el proyecto (escenario activo, rangos y reglas) a la entrada del motor. Los segmentos son los rangos del alcance: no hay una segunda lista que mantener. |
+| Importaciones que se pueden repetir (1.5.0) | Nmap y BloodHound crean identificadores a partir del contenido (`engine/huella.ts`), no por orden. Repetir una importación actualiza lo que ya estaba y conserva estados y responsables. |
 | Vistas cargadas bajo demanda (`React.lazy`) | En Pages solo el panel va en el arranque; el resto de vistas, la ayuda y la búsqueda se precargan con el navegador libre. Lighthouse de rendimiento: 93 → 96 (mediana, con gzip). En el HTML autocontenido todo sigue en un único fichero. |
 | Proyecto en IndexedDB (1.3.0) | `localStorage` tiene unos 5 MB: un Nessus mediano lo superaba y el guardado fallaba sin aviso. IndexedDB guarda el objeto tal cual (clonado estructurado), se pide almacenamiento persistente y cada fallo se ve: estado «Guardado hace N s» y aviso fijo con «Exportar proyecto ahora». Migra solo desde la clave antigua. Los ajustes siguen en `localStorage`. |
 | Web Worker con copia del proyecto (1.3.0) | Por encima de 1.500 hallazgos el motor calcula en un Worker (Blob en línea; CSP `worker-src blob:`). Pasar 50.000 hallazgos cuesta unos 240 ms de copia, así que el Worker guarda una copia: la primera vez se manda en trozos de 5.000, después solo los hallazgos que cambian (por identidad: el estado es inmutable). Motor, «¿Y si…?» y comparación de perfiles se piden sobre esa copia por canales (el cálculo nuevo de un canal sustituye al pendiente), y las listas grandes vuelven en trozos. Ninguna copia bloquea la página. |
 | Importadores en un Worker propio (1.3.0) | Cada lectura de un fichero va a un Worker que se termina al acabar: «Cancelar» es inmediato. El Worker recibe el `File` (no el texto), analiza XML por partes y devuelve el resultado en trozos. |
-| Listas virtualizadas y pintado progresivo (1.3.0) | Por encima de 150 filas solo se pintan las visibles, con `aria-rowcount` y `aria-rowindex`. Con proyectos grandes, los paneles secundarios se montan en la tarea siguiente y el grafo se resume en las rutas más cortas (120 nodos como máximo). |
+| Listas virtualizadas y pintado progresivo (1.3.0) | Por encima de 150 filas solo se pintan las visibles, con `aria-rowcount` y `aria-rowindex`. Con proyectos grandes, los paneles secundarios se montan en la tarea siguiente y el grafo se resume en las rutas más cortas (60 nodos como máximo, para que se lean). |
 | Proyecto cifrado opcional (1.4.0) | WebCrypto, sin dependencias: PBKDF2 y AES-256-GCM. Un mismo contenedor para IndexedDB y para `.ctem`. La clave vive solo en memoria y la marca de cifrado se escribe en la misma transacción que los datos, para que dos pestañas con claves distintas no se pisen. PBKDF2 y no Argon2 porque es lo que traen todos los navegadores sin añadir WebAssembly a la CSP. |
 | Una sola salida de ficheros (1.4.0) | `lib/exportar.ts` descarga y apunta el SHA-256. El proyecto lleva además su huella dentro. |
 | Integración por fichero, nunca por red | Las herramientas del ecosistema intercambian un sobre JSON común (`shared/schemas/yrd-ecosistema.schema.json`). Cada importación enseña qué cambiará antes de aplicarlo. Ver [ECOSISTEMA.md](ECOSISTEMA.md). |
@@ -51,7 +54,7 @@ flowchart LR
 | Panel | Todas | `frontend/src/views/Dashboard.tsx` |
 | Alcance y activos | Alcance | `frontend/src/views/Scoping.tsx` |
 | Descubrimiento y priorización | Descubrimiento + Priorización | `frontend/src/views/Prioritization.tsx` |
-| Rutas de ataque | Validación | `frontend/src/views/AttackPaths.tsx` + `components/AttackGraph.tsx` |
+| Rutas de ataque | Validación | `frontend/src/views/AttackPaths.tsx` + `components/AttackGraph.tsx`, `GrafoCanvas.tsx` y `Escenarios.tsx` |
 | Mapa ATT&CK | Validación | `frontend/src/views/MitreMatrix.tsx` + `engine/attack.ts` |
 | ¿Y si…? | Priorización + Movilización | `frontend/src/views/Simulation.tsx` + `engine/simulate.ts` |
 | Movilización | Movilización | `frontend/src/views/Mobilization.tsx` |
@@ -68,8 +71,9 @@ flowchart LR
 | POST | `/api/v1/scoping/validate` | Valida IP/CIDR y avisa de activos fuera de los rangos en alcance. |
 | POST | `/api/v1/discovery/import-csv` | CSV (`,` o `;`) → hallazgos. |
 | POST | `/api/v1/discovery/import-nmap` · `/nmap/upload` | XML de Nmap → activos, hallazgos y rangos. |
-| POST | `/api/v1/discovery/import-bloodhound` · `/bloodhound/upload` | JSON de BloodHound → activos y hallazgos de identidad. |
-| POST | `/api/v1/validation/attack-paths` | Rutas, aristas y puntos de estrangulamiento. |
+| POST | `/api/v1/discovery/import-bloodhound` · `/bloodhound/upload` | JSON de BloodHound, SharpHound o AzureHound (uno o varios) → identidades, equipos, hallazgos y relaciones. |
+| POST | `/api/v1/validation/attack-paths` | Rutas, aristas, objetivos con sus pasos obligados y puntos de estrangulamiento. Admite `scenario` y `network`. |
+| POST | `/api/v1/validation/min-cut` | El menor conjunto de correcciones que aísla los objetivos. |
 | POST | `/api/v1/mobilization/tickets.csv` | Tickets en CSV con fórmulas neutralizadas. |
 
 Se arranca con `python -m app` (en `backend/`), que escribe la dirección con el token. Todas las rutas piden `Authorization: Bearer <token>` salvo `GET /`, que sirve la propia herramienta. No hay Swagger: cargaba código de un CDN. Los límites están en [THREAT-MODEL.md](THREAT-MODEL.md#api-local).

@@ -1,6 +1,6 @@
 {
   "name": "ctem-nexus",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "description": "CTEM-Nexus: gestión continua de la exposición a amenazas (CTEM) en el navegador.",
   "type": "module",
@@ -14,7 +14,7 @@
     "build": "tsc -b && vite build && vite build --mode singlefile && node scripts/postbuild.mjs",
     "preview": "vite preview",
     "test": "vitest run",
-    "golden": "GOLDEN=1 vitest run src/engine/golden.test.ts",
+    "golden": "GOLDEN=1 vitest run src/engine/golden.test.ts src/engine/golden-grafo.test.ts src/engine/golden-bloodhound.test.ts",
     "typecheck": "tsc -b",
     "capturas": "node scripts/capturas.mjs",
     "guia": "node scripts/guia.mjs"

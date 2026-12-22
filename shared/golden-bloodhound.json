@@ -1,0 +1,1737 @@
+{
+ "antiguo": {
+  "files": [
+   "bloodhound-ejemplo.json"
+  ],
+  "expected": {
+   "assets": [
+    {
+     "id": "bh_comp_dc01_ejemplo_ficticio_test",
+     "name": "DC01.EJEMPLO-FICTICIO.TEST",
+     "type": "controlador_dominio",
+     "ip": "",
+     "owner": "Administración de Sistemas / AD",
+     "criticality": 5,
+     "internetExposed": false,
+     "tags": [
+      "ActiveDirectory",
+      "Tier-0",
+      "Controlador de Dominio"
+     ]
+    },
+    {
+     "id": "bh_comp_app02_ejemplo_ficticio_test",
+     "name": "APP02.EJEMPLO-FICTICIO.TEST",
+     "type": "servidor",
+     "ip": "",
+     "owner": "Administración de Sistemas / AD",
+     "criticality": 3,
+     "internetExposed": false,
+     "tags": [
+      "ActiveDirectory",
+      "Delegación"
+     ]
+    },
+    {
+     "id": "bh_comp_pc_conta_07_ejemplo_f_e538e8bc",
+     "name": "PC-CONTA-07.EJEMPLO-FICTICIO.TEST",
+     "type": "estacion",
+     "ip": "",
+     "owner": "Administración de Sistemas / AD",
+     "criticality": 2,
+     "internetExposed": false,
+     "tags": [
+      "ActiveDirectory"
+     ]
+    },
+    {
+     "id": "bh_usr_svc_backup_ejemplo_fi_89a1b9aa",
+     "name": "Cuenta: SVC_BACKUP",
+     "type": "cuenta_servicio",
+     "ip": "",
+     "owner": "Directorio Activo",
+     "criticality": 3,
+     "internetExposed": false,
+     "tags": [
+      "ActiveDirectory",
+      "Identidad"
+     ]
+    },
+    {
+     "id": "bh_usr_becario_rrhh_ejemplo__8aa1bb3d",
+     "name": "Cuenta: BECARIO.RRHH",
+     "type": "identidad",
+     "ip": "",
+     "owner": "Directorio Activo",
+     "criticality": 3,
+     "internetExposed": false,
+     "tags": [
+      "ActiveDirectory",
+      "Identidad"
+     ]
+    }
+   ],
+   "findings": [
+    {
+     "cve": null,
+     "kev": false,
+     "status": "abierto",
+     "sources": [
+      "bloodhound"
+     ],
+     "id": "BH-KERB-89a1b9aa",
+     "assetId": "bh_usr_svc_backup_ejemplo_fi_89a1b9aa",
+     "edgeFrom": null,
+     "leadsTo": [
+      "bh_comp_dc01_ejemplo_ficticio_test"
+     ],
+     "title": "Cuenta susceptible a Kerberoasting: SVC_BACKUP",
+     "kind": "identidad",
+     "cvss": 7.8,
+     "epss": null,
+     "exploitPublic": true,
+     "remediation": "kerberoast",
+     "technique": "Kerberoasting (T1558.003)",
+     "attack": [
+      "T1558.003"
+     ],
+     "description": "Cuenta con SPN: cualquier usuario del dominio puede pedir su ticket TGS e intentar romperlo sin conexión. (SVC_BACKUP@EJEMPLO-FICTICIO.TEST)"
+    },
+    {
+     "cve": null,
+     "kev": false,
+     "status": "abierto",
+     "sources": [
+      "bloodhound"
+     ],
+     "id": "BH-ASREP-8aa1bb3d",
+     "assetId": "bh_usr_becario_rrhh_ejemplo__8aa1bb3d",
+     "edgeFrom": null,
+     "leadsTo": [
+      "bh_comp_dc01_ejemplo_ficticio_test"
+     ],
+     "title": "Autenticación previa deshabilitada (AS-REP Roasting): BECARIO.RRHH",
+     "kind": "identidad",
+     "cvss": 7.5,
+     "epss": null,
+     "exploitPublic": true,
+     "remediation": "asrep_roast",
+     "technique": "AS-REP Roasting (T1558.004)",
+     "attack": [
+      "T1558.004"
+     ],
+     "description": "No exige autenticación previa de Kerberos: se puede pedir su AS-REP e intentar romperlo sin conexión. (BECARIO.RRHH@EJEMPLO-FICTICIO.TEST)"
+    },
+    {
+     "cve": null,
+     "kev": false,
+     "status": "abierto",
+     "sources": [
+      "bloodhound"
+     ],
+     "id": "BH-DEL-e638ea4f",
+     "assetId": "bh_comp_app02_ejemplo_ficticio_test",
+     "edgeFrom": null,
+     "leadsTo": [
+      "bh_comp_dc01_ejemplo_ficticio_test"
+     ],
+     "title": "Delegación sin restricciones en APP02.EJEMPLO-FICTICIO.TEST",
+     "kind": "identidad",
+     "cvss": 8.5,
+     "epss": null,
+     "exploitPublic": true,
+     "remediation": "unconstrained_delegation",
+     "technique": "Delegación sin restricciones (T1558)",
+     "attack": [
+      "T1558"
+     ],
+     "description": "El equipo puede guardar los TGT de quien se autentica en él. (APP02.EJEMPLO-FICTICIO.TEST)"
+    }
+   ],
+   "edges": [],
+   "scenarios": [],
+   "summary": {
+    "totalComputers": 3,
+    "totalUsers": 2,
+    "totalGroups": 0,
+    "domainControllers": 1,
+    "kerberoastable": 1,
+    "asrepRoastable": 1,
+    "unconstrainedDelegation": 1,
+    "edgesCreated": 3,
+    "omitted": 0,
+    "assumed": true
+   }
+  }
+ },
+ "directorio": {
+  "files": [
+   "sharphound/certtemplates.json",
+   "sharphound/computers.json",
+   "sharphound/domains.json",
+   "sharphound/enterprisecas.json",
+   "sharphound/groups.json",
+   "sharphound/users.json"
+  ],
+  "expected": {
+   "assets": [
+    {
+     "id": "bh_tpl_usuarioweb_ejemplo_fi_331a1276",
+     "name": "Plantilla USUARIOWEB",
+     "type": "plantilla",
+     "ip": "",
+     "owner": "Directorio Activo",
+     "criticality": 3,
+     "internetExposed": false,
+     "tags": [
+      "ActiveDirectory",
+      "Identidad"
+     ]
+    },
+    {
+     "id": "bh_grp_domain_users_ejemplo__63395e5f",
+     "name": "DOMAIN USERS",
+     "type": "grupo",
+     "ip": "",
+     "owner": "Directorio Activo",
+     "criticality": 2,
+     "internetExposed": false,
+     "tags": [
+      "ActiveDirectory",
+      "Identidad"
+     ]
+    },
+    {
+     "id": "bh_comp_dc01_ejemplo_ficticio_test",
+     "name": "DC01.EJEMPLO-FICTICIO.TEST",
+     "type": "controlador_dominio",
+     "ip": "",
+     "owner": "Administración de Sistemas / AD",
+     "criticality": 5,
+     "internetExposed": false,
+     "tags": [
+      "ActiveDirectory",
+      "Tier-0",
+      "Controlador de Dominio"
+     ]
+    },
+    {
+     "id": "bh_comp_app02_ejemplo_ficticio_test",
+     "name": "APP02.EJEMPLO-FICTICIO.TEST",
+     "type": "servidor",
+     "ip": "",
+     "owner": "Administración de Sistemas / AD",
+     "criticality": 3,
+     "internetExposed": false,
+     "tags": [
+      "ActiveDirectory",
+      "Delegación"
+     ]
+    },
+    {
+     "id": "bh_grp_soporte_n1_ejemplo_fi_0a0a51ec",
+     "name": "SOPORTE N1",
+     "type": "grupo",
+     "ip": "",
+     "owner": "Directorio Activo",
+     "criticality": 2,
+     "internetExposed": false,
+     "tags": [
+      "ActiveDirectory",
+      "Identidad"
+     ]
+    },
+    {
+     "id": "bh_comp_pc_conta_07_ejemplo_f_e538e8bc",
+     "name": "PC-CONTA-07.EJEMPLO-FICTICIO.TEST",
+     "type": "estacion",
+     "ip": "",
+     "owner": "Administración de Sistemas / AD",
+     "criticality": 2,
+     "internetExposed": false,
+     "tags": [
+      "ActiveDirectory"
+     ]
+    },
+    {
+     "id": "bh_usr_adm_pedro_ejemplo_fic_88a1b817",
+     "name": "Cuenta: ADM.PEDRO",
+     "type": "identidad",
+     "ip": "",
+     "owner": "Directorio Activo",
+     "criticality": 4,
+     "internetExposed": false,
+     "tags": [
+      "ActiveDirectory",
+      "Identidad",
+      "AdminCount"
+     ]
+    },
+    {
+     "id": "bh_dom_ejemplo_ficticio_test",
+     "name": "Dominio EJEMPLO-FICTICIO.TEST",
+     "type": "controlador_dominio",
+     "ip": "",
+     "owner": "Directorio Activo",
+     "criticality": 5,
+     "internetExposed": false,
+     "tags": [
+      "ActiveDirectory",
+      "Identidad",
+      "Tier-0"
+     ]
+    },
+    {
+     "id": "bh_grp_domain_admins_ejemplo_62395ccc",
+     "name": "DOMAIN ADMINS",
+     "type": "grupo",
+     "ip": "",
+     "owner": "Directorio Activo",
+     "criticality": 5,
+     "internetExposed": false,
+     "tags": [
+      "ActiveDirectory",
+      "Identidad",
+      "Tier-0"
+     ]
+    },
+    {
+     "id": "bh_usr_administrator_ejemplo_ea3c717b",
+     "name": "Cuenta: ADMINISTRATOR",
+     "type": "identidad",
+     "ip": "",
+     "owner": "Directorio Activo",
+     "criticality": 4,
+     "internetExposed": false,
+     "tags": [
+      "ActiveDirectory",
+      "Identidad",
+      "AdminCount"
+     ]
+    },
+    {
+     "id": "bh_grp_operadores_de_identid_0d0a56a5",
+     "name": "OPERADORES DE IDENTIDAD",
+     "type": "grupo",
+     "ip": "",
+     "owner": "Directorio Activo",
+     "criticality": 2,
+     "internetExposed": false,
+     "tags": [
+      "ActiveDirectory",
+      "Identidad"
+     ]
+    },
+    {
+     "id": "bh_usr_laura_soporte_ejemplo_87a1b684",
+     "name": "Cuenta: LAURA.SOPORTE",
+     "type": "identidad",
+     "ip": "",
+     "owner": "Directorio Activo",
+     "criticality": 3,
+     "internetExposed": false,
+     "tags": [
+      "ActiveDirectory",
+      "Identidad"
+     ]
+    },
+    {
+     "id": "bh_usr_svc_backup_ejemplo_fi_89a1b9aa",
+     "name": "Cuenta: SVC_BACKUP",
+     "type": "cuenta_servicio",
+     "ip": "",
+     "owner": "Directorio Activo",
+     "criticality": 3,
+     "internetExposed": false,
+     "tags": [
+      "ActiveDirectory",
+      "Identidad"
+     ]
+    },
+    {
+     "id": "bh_usr_ana_ventas_ejemplo_fi_85a1b35e",
+     "name": "Cuenta: ANA.VENTAS",
+     "type": "identidad",
+     "ip": "",
+     "owner": "Directorio Activo",
+     "criticality": 3,
+     "internetExposed": false,
+     "tags": [
+      "ActiveDirectory",
+      "Identidad"
+     ]
+    },
+    {
+     "id": "bh_usr_becario_rrhh_ejemplo__8aa1bb3d",
+     "name": "Cuenta: BECARIO.RRHH",
+     "type": "identidad",
+     "ip": "",
+     "owner": "Directorio Activo",
+     "criticality": 3,
+     "internetExposed": false,
+     "tags": [
+      "ActiveDirectory",
+      "Identidad"
+     ]
+    }
+   ],
+   "findings": [
+    {
+     "cve": null,
+     "kev": false,
+     "status": "abierto",
+     "sources": [
+      "bloodhound"
+     ],
+     "id": "BH-KERB-89a1b9aa",
+     "assetId": "bh_usr_svc_backup_ejemplo_fi_89a1b9aa",
+     "edgeFrom": "bh_grp_domain_users_ejemplo__63395e5f",
+     "leadsTo": [
+      "bh_usr_svc_backup_ejemplo_fi_89a1b9aa"
+     ],
+     "title": "Cuenta susceptible a Kerberoasting: SVC_BACKUP",
+     "kind": "identidad",
+     "cvss": 7.8,
+     "epss": null,
+     "exploitPublic": true,
+     "remediation": "kerberoast",
+     "technique": "Kerberoasting (T1558.003)",
+     "attack": [
+      "T1558.003"
+     ],
+     "description": "Cuenta con SPN: cualquier usuario del dominio puede pedir su ticket TGS e intentar romperlo sin conexión. (SVC_BACKUP@EJEMPLO-FICTICIO.TEST)"
+    },
+    {
+     "cve": null,
+     "kev": false,
+     "status": "abierto",
+     "sources": [
+      "bloodhound"
+     ],
+     "id": "BH-ASREP-8aa1bb3d",
+     "assetId": "bh_usr_becario_rrhh_ejemplo__8aa1bb3d",
+     "edgeFrom": "bh_grp_domain_users_ejemplo__63395e5f",
+     "leadsTo": [
+      "bh_usr_becario_rrhh_ejemplo__8aa1bb3d"
+     ],
+     "title": "Autenticación previa deshabilitada (AS-REP Roasting): BECARIO.RRHH",
+     "kind": "identidad",
+     "cvss": 7.5,
+     "epss": null,
+     "exploitPublic": true,
+     "remediation": "asrep_roast",
+     "technique": "AS-REP Roasting (T1558.004)",
+     "attack": [
+      "T1558.004"
+     ],
+     "description": "No exige autenticación previa de Kerberos: se puede pedir su AS-REP e intentar romperlo sin conexión. (BECARIO.RRHH@EJEMPLO-FICTICIO.TEST)"
+    },
+    {
+     "cve": null,
+     "kev": false,
+     "status": "abierto",
+     "sources": [
+      "bloodhound"
+     ],
+     "id": "BH-DEL-e638ea4f",
+     "assetId": "bh_comp_app02_ejemplo_ficticio_test",
+     "edgeFrom": null,
+     "leadsTo": [
+      "bh_dom_ejemplo_ficticio_test"
+     ],
+     "title": "Delegación sin restricciones en APP02.EJEMPLO-FICTICIO.TEST",
+     "kind": "identidad",
+     "cvss": 8.5,
+     "epss": null,
+     "exploitPublic": true,
+     "remediation": "unconstrained_delegation",
+     "technique": "Delegación sin restricciones (T1558)",
+     "attack": [
+      "T1558"
+     ],
+     "description": "El equipo puede guardar los TGT de quien se autentica en él. (APP02.EJEMPLO-FICTICIO.TEST)"
+    },
+    {
+     "cve": null,
+     "kev": false,
+     "status": "abierto",
+     "sources": [
+      "bloodhound"
+     ],
+     "id": "BH-ESC1-331a1276",
+     "assetId": "bh_tpl_usuarioweb_ejemplo_fi_331a1276",
+     "edgeFrom": null,
+     "leadsTo": [
+      "bh_dom_ejemplo_ficticio_test"
+     ],
+     "title": "ADCS ESC1: la plantilla USUARIOWEB permite elegir la identidad del certificado",
+     "kind": "configuracion",
+     "cvss": 9,
+     "epss": null,
+     "exploitPublic": true,
+     "remediation": "adcs_esc1",
+     "technique": "ADCS ESC1 (T1649)",
+     "attack": [
+      "T1649"
+     ],
+     "description": "Quien puede solicitarla obtiene un certificado a nombre de cualquier cuenta. (USUARIOWEB@EJEMPLO-FICTICIO.TEST)"
+    },
+    {
+     "cve": null,
+     "kev": false,
+     "status": "abierto",
+     "sources": [
+      "bloodhound"
+     ],
+     "id": "BH-ACL-e16fcf44",
+     "title": "Sesión abierta en PC-CONTA-07.EJEMPLO-FICTICIO.TEST: ADM.PEDRO",
+     "kind": "identidad",
+     "cvss": 7.5,
+     "epss": null,
+     "exploitPublic": true,
+     "assetId": "bh_comp_pc_conta_07_ejemplo_f_e538e8bc",
+     "edgeFrom": null,
+     "leadsTo": [
+      "bh_usr_adm_pedro_ejemplo_fic_88a1b817"
+     ],
+     "remediation": "ad_hygiene",
+     "technique": "Robo de credenciales en memoria (T1003.001)",
+     "attack": [
+      "T1003.001"
+     ],
+     "description": "HasSession: ADM.PEDRO."
+    },
+    {
+     "cve": null,
+     "kev": false,
+     "status": "abierto",
+     "sources": [
+      "bloodhound"
+     ],
+     "id": "BH-ACL-fe1213fe",
+     "title": "SVC_BACKUP: control total sobre OPERADORES DE IDENTIDAD",
+     "kind": "identidad",
+     "cvss": 8.8,
+     "epss": null,
+     "exploitPublic": true,
+     "assetId": "bh_usr_svc_backup_ejemplo_fi_89a1b9aa",
+     "edgeFrom": null,
+     "leadsTo": [
+      "bh_grp_operadores_de_identid_0d0a56a5"
+     ],
+     "remediation": "ad_hygiene",
+     "technique": "Abuso de permisos: GenericAll (T1098)",
+     "attack": [
+      "T1098"
+     ],
+     "description": "GenericAll: OPERADORES DE IDENTIDAD."
+    },
+    {
+     "cve": null,
+     "kev": false,
+     "status": "abierto",
+     "sources": [
+      "bloodhound"
+     ],
+     "id": "BH-ACL-49e60622",
+     "title": "SOPORTE N1: administración local sobre 2 objetos",
+     "kind": "identidad",
+     "cvss": 7.5,
+     "epss": null,
+     "exploitPublic": true,
+     "assetId": "bh_grp_soporte_n1_ejemplo_fi_0a0a51ec",
+     "edgeFrom": null,
+     "leadsTo": [
+      "bh_comp_app02_ejemplo_ficticio_test",
+      "bh_comp_pc_conta_07_ejemplo_f_e538e8bc"
+     ],
+     "remediation": "ad_hygiene",
+     "technique": "Abuso de permisos: AdminTo (T1021.002)",
+     "attack": [
+      "T1021.002"
+     ],
+     "description": "AdminTo: APP02.EJEMPLO-FICTICIO.TEST, PC-CONTA-07.EJEMPLO-FICTICIO.TEST."
+    },
+    {
+     "cve": null,
+     "kev": false,
+     "status": "abierto",
+     "sources": [
+      "bloodhound"
+     ],
+     "id": "BH-ACL-5557c4d8",
+     "title": "OPERADORES DE IDENTIDAD: alta de miembros sobre DOMAIN ADMINS",
+     "kind": "identidad",
+     "cvss": 8,
+     "epss": null,
+     "exploitPublic": true,
+     "assetId": "bh_grp_operadores_de_identid_0d0a56a5",
+     "edgeFrom": null,
+     "leadsTo": [
+      "bh_grp_domain_admins_ejemplo_62395ccc"
+     ],
+     "remediation": "ad_hygiene",
+     "technique": "Abuso de permisos: AddMember (T1098)",
+     "attack": [
+      "T1098"
+     ],
+     "description": "AddMember: DOMAIN ADMINS."
+    }
+   ],
+   "edges": [
+    {
+     "id": "bh_bbf97fb8",
+     "from": "bh_comp_dc01_ejemplo_ficticio_test",
+     "to": "bh_dom_ejemplo_ficticio_test",
+     "technique": "Controla el dominio",
+     "certain": true
+    },
+    {
+     "id": "bh_d69d0915",
+     "from": "bh_usr_svc_backup_ejemplo_fi_89a1b9aa",
+     "to": "bh_grp_domain_users_ejemplo__63395e5f",
+     "technique": "Pertenece al grupo",
+     "certain": true
+    },
+    {
+     "id": "bh_aab5147c",
+     "from": "bh_usr_becario_rrhh_ejemplo__8aa1bb3d",
+     "to": "bh_grp_domain_users_ejemplo__63395e5f",
+     "technique": "Pertenece al grupo",
+     "certain": true
+    },
+    {
+     "id": "bh_795a6a7c",
+     "from": "bh_usr_laura_soporte_ejemplo_87a1b684",
+     "to": "bh_grp_soporte_n1_ejemplo_fi_0a0a51ec",
+     "technique": "Pertenece al grupo",
+     "certain": true
+    },
+    {
+     "id": "bh_56ff472f",
+     "from": "bh_usr_laura_soporte_ejemplo_87a1b684",
+     "to": "bh_grp_domain_users_ejemplo__63395e5f",
+     "technique": "Pertenece al grupo",
+     "certain": true
+    },
+    {
+     "id": "bh_a406c151",
+     "from": "bh_usr_adm_pedro_ejemplo_fic_88a1b817",
+     "to": "bh_grp_domain_admins_ejemplo_62395ccc",
+     "technique": "Pertenece al grupo",
+     "certain": true
+    },
+    {
+     "id": "bh_a306bfbe",
+     "from": "bh_usr_adm_pedro_ejemplo_fic_88a1b817",
+     "to": "bh_grp_domain_users_ejemplo__63395e5f",
+     "technique": "Pertenece al grupo",
+     "certain": true
+    },
+    {
+     "id": "bh_20364919",
+     "from": "bh_usr_ana_ventas_ejemplo_fi_85a1b35e",
+     "to": "bh_grp_domain_users_ejemplo__63395e5f",
+     "technique": "Pertenece al grupo",
+     "certain": true
+    },
+    {
+     "id": "bh_de2bc175",
+     "from": "bh_usr_administrator_ejemplo_ea3c717b",
+     "to": "bh_grp_domain_admins_ejemplo_62395ccc",
+     "technique": "Pertenece al grupo",
+     "certain": true
+    },
+    {
+     "id": "bh_dd2bbfe2",
+     "from": "bh_usr_administrator_ejemplo_ea3c717b",
+     "to": "bh_grp_domain_users_ejemplo__63395e5f",
+     "technique": "Pertenece al grupo",
+     "certain": true
+    },
+    {
+     "id": "bh_7bbd4170",
+     "from": "bh_grp_domain_users_ejemplo__63395e5f",
+     "to": "bh_tpl_usuarioweb_ejemplo_fi_331a1276",
+     "technique": "Puede solicitar el certificado",
+     "certain": true
+    }
+   ],
+   "scenarios": [
+    {
+     "id": "bh-usuario",
+     "name": "Usuario del dominio comprometido",
+     "kind": "identidad",
+     "assets": [
+      "bh_grp_domain_users_ejemplo__63395e5f"
+     ]
+    }
+   ],
+   "summary": {
+    "totalComputers": 3,
+    "totalUsers": 6,
+    "totalGroups": 5,
+    "domainControllers": 1,
+    "kerberoastable": 1,
+    "asrepRoastable": 1,
+    "unconstrainedDelegation": 1,
+    "edgesCreated": 20,
+    "omitted": 3,
+    "assumed": false
+   }
+  }
+ },
+ "nube": {
+  "files": [
+   "azurehound-ejemplo.json"
+  ],
+  "expected": {
+   "assets": [
+    {
+     "id": "bh_ten_ejemplo_ficticio",
+     "name": "Ejemplo Ficticio",
+     "type": "nube",
+     "ip": "",
+     "owner": "Identidad en la nube",
+     "criticality": 5,
+     "internetExposed": false,
+     "tags": [
+      "EntraID",
+      "Tier-0"
+     ]
+    },
+    {
+     "id": "bh_usr_laura_soporte_ejemplo_cb6df8bf",
+     "name": "Cuenta: laura.soporte",
+     "type": "identidad",
+     "ip": "",
+     "owner": "Identidad en la nube",
+     "criticality": 3,
+     "internetExposed": false,
+     "tags": [
+      "EntraID",
+      "Identidad"
+     ]
+    },
+    {
+     "id": "bh_usr_s_1_5_21_1111111111_2_87a1b684",
+     "name": "Cuenta: S-1-5-21-1111111111-2222222222-3333333333-1102",
+     "type": "identidad",
+     "ip": "",
+     "owner": "Directorio Activo",
+     "criticality": 3,
+     "internetExposed": false,
+     "tags": [
+      "ActiveDirectory",
+      "Identidad"
+     ]
+    },
+    {
+     "id": "bh_usr_admin_nube_ejemplo_fi_cc6dfa52",
+     "name": "Cuenta: admin.nube",
+     "type": "identidad",
+     "ip": "",
+     "owner": "Identidad en la nube",
+     "criticality": 3,
+     "internetExposed": false,
+     "tags": [
+      "EntraID",
+      "Identidad"
+     ]
+    },
+    {
+     "id": "bh_grp_operadores_de_aplicaciones",
+     "name": "OPERADORES DE APLICACIONES",
+     "type": "grupo",
+     "ip": "",
+     "owner": "Identidad en la nube",
+     "criticality": 2,
+     "internetExposed": false,
+     "tags": [
+      "EntraID",
+      "Identidad"
+     ]
+    },
+    {
+     "id": "bh_svc_integrador_de_factura_d77288d1",
+     "name": "INTEGRADOR DE FACTURAS (aplicación)",
+     "type": "cuenta_servicio",
+     "ip": "",
+     "owner": "Identidad en la nube",
+     "criticality": 3,
+     "internetExposed": false,
+     "tags": [
+      "EntraID",
+      "Identidad"
+     ]
+    },
+    {
+     "id": "bh_svc_integrador_de_factura_d57285ab",
+     "name": "INTEGRADOR DE FACTURAS",
+     "type": "cuenta_servicio",
+     "ip": "",
+     "owner": "Identidad en la nube",
+     "criticality": 3,
+     "internetExposed": false,
+     "tags": [
+      "EntraID",
+      "Identidad"
+     ]
+    },
+    {
+     "id": "bh_rol_global_administrator_362d267b",
+     "name": "Rol GLOBAL ADMINISTRATOR",
+     "type": "grupo",
+     "ip": "",
+     "owner": "Identidad en la nube",
+     "criticality": 3,
+     "internetExposed": false,
+     "tags": [
+      "EntraID",
+      "Identidad"
+     ]
+    },
+    {
+     "id": "bh_rol_application_administr_2888fed0",
+     "name": "Rol APPLICATION ADMINISTRATOR",
+     "type": "grupo",
+     "ip": "",
+     "owner": "Identidad en la nube",
+     "criticality": 3,
+     "internetExposed": false,
+     "tags": [
+      "EntraID",
+      "Identidad"
+     ]
+    },
+    {
+     "id": "bh_vm_vm_informes",
+     "name": "VM-INFORMES",
+     "type": "servidor",
+     "ip": "",
+     "owner": "Identidad en la nube",
+     "criticality": 3,
+     "internetExposed": false,
+     "tags": [
+      "EntraID"
+     ]
+    }
+   ],
+   "findings": [
+    {
+     "cve": null,
+     "kev": false,
+     "status": "abierto",
+     "sources": [
+      "bloodhound"
+     ],
+     "id": "BH-ACL-cfa31df7",
+     "title": "laura.soporte: propiedad en Entra ID sobre INTEGRADOR DE FACTURAS (aplicación)",
+     "kind": "identidad",
+     "cvss": 8,
+     "epss": null,
+     "exploitPublic": true,
+     "assetId": "bh_usr_laura_soporte_ejemplo_cb6df8bf",
+     "edgeFrom": null,
+     "leadsTo": [
+      "bh_svc_integrador_de_factura_d77288d1"
+     ],
+     "remediation": "ad_hygiene",
+     "technique": "Abuso de permisos: AZOwns (T1098)",
+     "attack": [
+      "T1098"
+     ],
+     "description": "AZOwns: INTEGRADOR DE FACTURAS (aplicación)."
+    },
+    {
+     "cve": null,
+     "kev": false,
+     "status": "abierto",
+     "sources": [
+      "bloodhound"
+     ],
+     "id": "BH-ACL-4952d626",
+     "title": "laura.soporte: administración de máquinas virtuales sobre VM-INFORMES",
+     "kind": "identidad",
+     "cvss": 7.5,
+     "epss": null,
+     "exploitPublic": true,
+     "assetId": "bh_usr_laura_soporte_ejemplo_cb6df8bf",
+     "edgeFrom": null,
+     "leadsTo": [
+      "bh_vm_vm_informes"
+     ],
+     "remediation": "ad_hygiene",
+     "technique": "Abuso de permisos: AZVMAdmin (T1021)",
+     "attack": [
+      "T1021"
+     ],
+     "description": "AZVMAdmin: VM-INFORMES."
+    },
+    {
+     "cve": null,
+     "kev": false,
+     "status": "abierto",
+     "sources": [
+      "bloodhound"
+     ],
+     "id": "BH-ACL-7c754b6a",
+     "title": "APPLICATION ADMINISTRATOR: alta de credenciales en aplicaciones sobre 2 objetos",
+     "kind": "identidad",
+     "cvss": 8.8,
+     "epss": null,
+     "exploitPublic": true,
+     "assetId": "bh_rol_application_administr_2888fed0",
+     "edgeFrom": null,
+     "leadsTo": [
+      "bh_svc_integrador_de_factura_d77288d1",
+      "bh_svc_integrador_de_factura_d57285ab"
+     ],
+     "remediation": "ad_hygiene",
+     "technique": "Abuso de permisos: AZAddSecret (T1098.001)",
+     "attack": [
+      "T1098.001"
+     ],
+     "description": "AZAddSecret: INTEGRADOR DE FACTURAS (aplicación), INTEGRADOR DE FACTURAS."
+    }
+   ],
+   "edges": [
+    {
+     "id": "bh_85a1c3a5",
+     "from": "bh_vm_vm_informes",
+     "to": "bh_svc_integrador_de_factura_d57285ab",
+     "technique": "Usa la identidad administrada",
+     "certain": true
+    },
+    {
+     "id": "bh_256bea5a",
+     "from": "bh_usr_laura_soporte_ejemplo_cb6df8bf",
+     "to": "bh_grp_operadores_de_aplicaciones",
+     "technique": "Pertenece al grupo",
+     "certain": true
+    },
+    {
+     "id": "bh_f6ac2da3",
+     "from": "bh_usr_admin_nube_ejemplo_fi_cc6dfa52",
+     "to": "bh_rol_global_administrator_362d267b",
+     "technique": "Tiene el rol",
+     "certain": true
+    },
+    {
+     "id": "bh_cc60486e",
+     "from": "bh_grp_operadores_de_aplicaciones",
+     "to": "bh_rol_application_administr_2888fed0",
+     "technique": "Tiene el rol",
+     "certain": true
+    },
+    {
+     "id": "bh_aca18efc",
+     "from": "bh_svc_integrador_de_factura_d77288d1",
+     "to": "bh_svc_integrador_de_factura_d57285ab",
+     "technique": "La aplicación actúa como",
+     "certain": true
+    },
+    {
+     "id": "bh_3d2be2fe",
+     "from": "bh_svc_integrador_de_factura_d57285ab",
+     "to": "bh_rol_global_administrator_362d267b",
+     "technique": "Tiene el rol",
+     "certain": true
+    },
+    {
+     "id": "bh_22395503",
+     "from": "bh_rol_global_administrator_362d267b",
+     "to": "bh_ten_ejemplo_ficticio",
+     "technique": "Administra el inquilino",
+     "certain": true
+    },
+    {
+     "id": "bh_67c3c3c4",
+     "from": "bh_usr_s_1_5_21_1111111111_2_87a1b684",
+     "to": "bh_usr_laura_soporte_ejemplo_cb6df8bf",
+     "technique": "Sincronizada con Entra ID",
+     "certain": true
+    }
+   ],
+   "scenarios": [],
+   "summary": {
+    "totalComputers": 1,
+    "totalUsers": 2,
+    "totalGroups": 3,
+    "domainControllers": 0,
+    "kerberoastable": 0,
+    "asrepRoastable": 0,
+    "unconstrainedDelegation": 0,
+    "edgesCreated": 12,
+    "omitted": 0,
+    "assumed": false
+   }
+  }
+ },
+ "hibrido": {
+  "files": [
+   "sharphound/certtemplates.json",
+   "sharphound/computers.json",
+   "sharphound/domains.json",
+   "sharphound/enterprisecas.json",
+   "sharphound/groups.json",
+   "sharphound/users.json",
+   "azurehound-ejemplo.json"
+  ],
+  "expected": {
+   "assets": [
+    {
+     "id": "bh_tpl_usuarioweb_ejemplo_fi_331a1276",
+     "name": "Plantilla USUARIOWEB",
+     "type": "plantilla",
+     "ip": "",
+     "owner": "Directorio Activo",
+     "criticality": 3,
+     "internetExposed": false,
+     "tags": [
+      "ActiveDirectory",
+      "Identidad"
+     ]
+    },
+    {
+     "id": "bh_grp_domain_users_ejemplo__63395e5f",
+     "name": "DOMAIN USERS",
+     "type": "grupo",
+     "ip": "",
+     "owner": "Directorio Activo",
+     "criticality": 2,
+     "internetExposed": false,
+     "tags": [
+      "ActiveDirectory",
+      "Identidad"
+     ]
+    },
+    {
+     "id": "bh_comp_dc01_ejemplo_ficticio_test",
+     "name": "DC01.EJEMPLO-FICTICIO.TEST",
+     "type": "controlador_dominio",
+     "ip": "",
+     "owner": "Administración de Sistemas / AD",
+     "criticality": 5,
+     "internetExposed": false,
+     "tags": [
+      "ActiveDirectory",
+      "Tier-0",
+      "Controlador de Dominio"
+     ]
+    },
+    {
+     "id": "bh_comp_app02_ejemplo_ficticio_test",
+     "name": "APP02.EJEMPLO-FICTICIO.TEST",
+     "type": "servidor",
+     "ip": "",
+     "owner": "Administración de Sistemas / AD",
+     "criticality": 3,
+     "internetExposed": false,
+     "tags": [
+      "ActiveDirectory",
+      "Delegación"
+     ]
+    },
+    {
+     "id": "bh_grp_soporte_n1_ejemplo_fi_0a0a51ec",
+     "name": "SOPORTE N1",
+     "type": "grupo",
+     "ip": "",
+     "owner": "Directorio Activo",
+     "criticality": 2,
+     "internetExposed": false,
+     "tags": [
+      "ActiveDirectory",
+      "Identidad"
+     ]
+    },
+    {
+     "id": "bh_comp_pc_conta_07_ejemplo_f_e538e8bc",
+     "name": "PC-CONTA-07.EJEMPLO-FICTICIO.TEST",
+     "type": "estacion",
+     "ip": "",
+     "owner": "Administración de Sistemas / AD",
+     "criticality": 2,
+     "internetExposed": false,
+     "tags": [
+      "ActiveDirectory"
+     ]
+    },
+    {
+     "id": "bh_usr_adm_pedro_ejemplo_fic_88a1b817",
+     "name": "Cuenta: ADM.PEDRO",
+     "type": "identidad",
+     "ip": "",
+     "owner": "Directorio Activo",
+     "criticality": 4,
+     "internetExposed": false,
+     "tags": [
+      "ActiveDirectory",
+      "Identidad",
+      "AdminCount"
+     ]
+    },
+    {
+     "id": "bh_dom_ejemplo_ficticio_test",
+     "name": "Dominio EJEMPLO-FICTICIO.TEST",
+     "type": "controlador_dominio",
+     "ip": "",
+     "owner": "Directorio Activo",
+     "criticality": 5,
+     "internetExposed": false,
+     "tags": [
+      "ActiveDirectory",
+      "Identidad",
+      "Tier-0"
+     ]
+    },
+    {
+     "id": "bh_grp_domain_admins_ejemplo_62395ccc",
+     "name": "DOMAIN ADMINS",
+     "type": "grupo",
+     "ip": "",
+     "owner": "Directorio Activo",
+     "criticality": 5,
+     "internetExposed": false,
+     "tags": [
+      "ActiveDirectory",
+      "Identidad",
+      "Tier-0"
+     ]
+    },
+    {
+     "id": "bh_usr_administrator_ejemplo_ea3c717b",
+     "name": "Cuenta: ADMINISTRATOR",
+     "type": "identidad",
+     "ip": "",
+     "owner": "Directorio Activo",
+     "criticality": 4,
+     "internetExposed": false,
+     "tags": [
+      "ActiveDirectory",
+      "Identidad",
+      "AdminCount"
+     ]
+    },
+    {
+     "id": "bh_grp_operadores_de_identid_0d0a56a5",
+     "name": "OPERADORES DE IDENTIDAD",
+     "type": "grupo",
+     "ip": "",
+     "owner": "Directorio Activo",
+     "criticality": 2,
+     "internetExposed": false,
+     "tags": [
+      "ActiveDirectory",
+      "Identidad"
+     ]
+    },
+    {
+     "id": "bh_usr_laura_soporte_ejemplo_87a1b684",
+     "name": "Cuenta: LAURA.SOPORTE",
+     "type": "identidad",
+     "ip": "",
+     "owner": "Directorio Activo",
+     "criticality": 3,
+     "internetExposed": false,
+     "tags": [
+      "ActiveDirectory",
+      "Identidad"
+     ]
+    },
+    {
+     "id": "bh_usr_svc_backup_ejemplo_fi_89a1b9aa",
+     "name": "Cuenta: SVC_BACKUP",
+     "type": "cuenta_servicio",
+     "ip": "",
+     "owner": "Directorio Activo",
+     "criticality": 3,
+     "internetExposed": false,
+     "tags": [
+      "ActiveDirectory",
+      "Identidad"
+     ]
+    },
+    {
+     "id": "bh_usr_ana_ventas_ejemplo_fi_85a1b35e",
+     "name": "Cuenta: ANA.VENTAS",
+     "type": "identidad",
+     "ip": "",
+     "owner": "Directorio Activo",
+     "criticality": 3,
+     "internetExposed": false,
+     "tags": [
+      "ActiveDirectory",
+      "Identidad"
+     ]
+    },
+    {
+     "id": "bh_usr_becario_rrhh_ejemplo__8aa1bb3d",
+     "name": "Cuenta: BECARIO.RRHH",
+     "type": "identidad",
+     "ip": "",
+     "owner": "Directorio Activo",
+     "criticality": 3,
+     "internetExposed": false,
+     "tags": [
+      "ActiveDirectory",
+      "Identidad"
+     ]
+    },
+    {
+     "id": "bh_ten_ejemplo_ficticio",
+     "name": "Ejemplo Ficticio",
+     "type": "nube",
+     "ip": "",
+     "owner": "Identidad en la nube",
+     "criticality": 5,
+     "internetExposed": false,
+     "tags": [
+      "EntraID",
+      "Tier-0"
+     ]
+    },
+    {
+     "id": "bh_usr_laura_soporte_ejemplo_cb6df8bf",
+     "name": "Cuenta: laura.soporte",
+     "type": "identidad",
+     "ip": "",
+     "owner": "Identidad en la nube",
+     "criticality": 3,
+     "internetExposed": false,
+     "tags": [
+      "EntraID",
+      "Identidad"
+     ]
+    },
+    {
+     "id": "bh_usr_admin_nube_ejemplo_fi_cc6dfa52",
+     "name": "Cuenta: admin.nube",
+     "type": "identidad",
+     "ip": "",
+     "owner": "Identidad en la nube",
+     "criticality": 3,
+     "internetExposed": false,
+     "tags": [
+      "EntraID",
+      "Identidad"
+     ]
+    },
+    {
+     "id": "bh_grp_operadores_de_aplicaciones",
+     "name": "OPERADORES DE APLICACIONES",
+     "type": "grupo",
+     "ip": "",
+     "owner": "Identidad en la nube",
+     "criticality": 2,
+     "internetExposed": false,
+     "tags": [
+      "EntraID",
+      "Identidad"
+     ]
+    },
+    {
+     "id": "bh_svc_integrador_de_factura_d77288d1",
+     "name": "INTEGRADOR DE FACTURAS (aplicación)",
+     "type": "cuenta_servicio",
+     "ip": "",
+     "owner": "Identidad en la nube",
+     "criticality": 3,
+     "internetExposed": false,
+     "tags": [
+      "EntraID",
+      "Identidad"
+     ]
+    },
+    {
+     "id": "bh_svc_integrador_de_factura_d57285ab",
+     "name": "INTEGRADOR DE FACTURAS",
+     "type": "cuenta_servicio",
+     "ip": "",
+     "owner": "Identidad en la nube",
+     "criticality": 3,
+     "internetExposed": false,
+     "tags": [
+      "EntraID",
+      "Identidad"
+     ]
+    },
+    {
+     "id": "bh_rol_global_administrator_362d267b",
+     "name": "Rol GLOBAL ADMINISTRATOR",
+     "type": "grupo",
+     "ip": "",
+     "owner": "Identidad en la nube",
+     "criticality": 3,
+     "internetExposed": false,
+     "tags": [
+      "EntraID",
+      "Identidad"
+     ]
+    },
+    {
+     "id": "bh_rol_application_administr_2888fed0",
+     "name": "Rol APPLICATION ADMINISTRATOR",
+     "type": "grupo",
+     "ip": "",
+     "owner": "Identidad en la nube",
+     "criticality": 3,
+     "internetExposed": false,
+     "tags": [
+      "EntraID",
+      "Identidad"
+     ]
+    },
+    {
+     "id": "bh_vm_vm_informes",
+     "name": "VM-INFORMES",
+     "type": "servidor",
+     "ip": "",
+     "owner": "Identidad en la nube",
+     "criticality": 3,
+     "internetExposed": false,
+     "tags": [
+      "EntraID"
+     ]
+    }
+   ],
+   "findings": [
+    {
+     "cve": null,
+     "kev": false,
+     "status": "abierto",
+     "sources": [
+      "bloodhound"
+     ],
+     "id": "BH-KERB-89a1b9aa",
+     "assetId": "bh_usr_svc_backup_ejemplo_fi_89a1b9aa",
+     "edgeFrom": "bh_grp_domain_users_ejemplo__63395e5f",
+     "leadsTo": [
+      "bh_usr_svc_backup_ejemplo_fi_89a1b9aa"
+     ],
+     "title": "Cuenta susceptible a Kerberoasting: SVC_BACKUP",
+     "kind": "identidad",
+     "cvss": 7.8,
+     "epss": null,
+     "exploitPublic": true,
+     "remediation": "kerberoast",
+     "technique": "Kerberoasting (T1558.003)",
+     "attack": [
+      "T1558.003"
+     ],
+     "description": "Cuenta con SPN: cualquier usuario del dominio puede pedir su ticket TGS e intentar romperlo sin conexión. (SVC_BACKUP@EJEMPLO-FICTICIO.TEST)"
+    },
+    {
+     "cve": null,
+     "kev": false,
+     "status": "abierto",
+     "sources": [
+      "bloodhound"
+     ],
+     "id": "BH-ASREP-8aa1bb3d",
+     "assetId": "bh_usr_becario_rrhh_ejemplo__8aa1bb3d",
+     "edgeFrom": "bh_grp_domain_users_ejemplo__63395e5f",
+     "leadsTo": [
+      "bh_usr_becario_rrhh_ejemplo__8aa1bb3d"
+     ],
+     "title": "Autenticación previa deshabilitada (AS-REP Roasting): BECARIO.RRHH",
+     "kind": "identidad",
+     "cvss": 7.5,
+     "epss": null,
+     "exploitPublic": true,
+     "remediation": "asrep_roast",
+     "technique": "AS-REP Roasting (T1558.004)",
+     "attack": [
+      "T1558.004"
+     ],
+     "description": "No exige autenticación previa de Kerberos: se puede pedir su AS-REP e intentar romperlo sin conexión. (BECARIO.RRHH@EJEMPLO-FICTICIO.TEST)"
+    },
+    {
+     "cve": null,
+     "kev": false,
+     "status": "abierto",
+     "sources": [
+      "bloodhound"
+     ],
+     "id": "BH-DEL-e638ea4f",
+     "assetId": "bh_comp_app02_ejemplo_ficticio_test",
+     "edgeFrom": null,
+     "leadsTo": [
+      "bh_dom_ejemplo_ficticio_test"
+     ],
+     "title": "Delegación sin restricciones en APP02.EJEMPLO-FICTICIO.TEST",
+     "kind": "identidad",
+     "cvss": 8.5,
+     "epss": null,
+     "exploitPublic": true,
+     "remediation": "unconstrained_delegation",
+     "technique": "Delegación sin restricciones (T1558)",
+     "attack": [
+      "T1558"
+     ],
+     "description": "El equipo puede guardar los TGT de quien se autentica en él. (APP02.EJEMPLO-FICTICIO.TEST)"
+    },
+    {
+     "cve": null,
+     "kev": false,
+     "status": "abierto",
+     "sources": [
+      "bloodhound"
+     ],
+     "id": "BH-ESC1-331a1276",
+     "assetId": "bh_tpl_usuarioweb_ejemplo_fi_331a1276",
+     "edgeFrom": null,
+     "leadsTo": [
+      "bh_dom_ejemplo_ficticio_test"
+     ],
+     "title": "ADCS ESC1: la plantilla USUARIOWEB permite elegir la identidad del certificado",
+     "kind": "configuracion",
+     "cvss": 9,
+     "epss": null,
+     "exploitPublic": true,
+     "remediation": "adcs_esc1",
+     "technique": "ADCS ESC1 (T1649)",
+     "attack": [
+      "T1649"
+     ],
+     "description": "Quien puede solicitarla obtiene un certificado a nombre de cualquier cuenta. (USUARIOWEB@EJEMPLO-FICTICIO.TEST)"
+    },
+    {
+     "cve": null,
+     "kev": false,
+     "status": "abierto",
+     "sources": [
+      "bloodhound"
+     ],
+     "id": "BH-ACL-cfa31df7",
+     "title": "laura.soporte: propiedad en Entra ID sobre INTEGRADOR DE FACTURAS (aplicación)",
+     "kind": "identidad",
+     "cvss": 8,
+     "epss": null,
+     "exploitPublic": true,
+     "assetId": "bh_usr_laura_soporte_ejemplo_cb6df8bf",
+     "edgeFrom": null,
+     "leadsTo": [
+      "bh_svc_integrador_de_factura_d77288d1"
+     ],
+     "remediation": "ad_hygiene",
+     "technique": "Abuso de permisos: AZOwns (T1098)",
+     "attack": [
+      "T1098"
+     ],
+     "description": "AZOwns: INTEGRADOR DE FACTURAS (aplicación)."
+    },
+    {
+     "cve": null,
+     "kev": false,
+     "status": "abierto",
+     "sources": [
+      "bloodhound"
+     ],
+     "id": "BH-ACL-4952d626",
+     "title": "laura.soporte: administración de máquinas virtuales sobre VM-INFORMES",
+     "kind": "identidad",
+     "cvss": 7.5,
+     "epss": null,
+     "exploitPublic": true,
+     "assetId": "bh_usr_laura_soporte_ejemplo_cb6df8bf",
+     "edgeFrom": null,
+     "leadsTo": [
+      "bh_vm_vm_informes"
+     ],
+     "remediation": "ad_hygiene",
+     "technique": "Abuso de permisos: AZVMAdmin (T1021)",
+     "attack": [
+      "T1021"
+     ],
+     "description": "AZVMAdmin: VM-INFORMES."
+    },
+    {
+     "cve": null,
+     "kev": false,
+     "status": "abierto",
+     "sources": [
+      "bloodhound"
+     ],
+     "id": "BH-ACL-7c754b6a",
+     "title": "APPLICATION ADMINISTRATOR: alta de credenciales en aplicaciones sobre 2 objetos",
+     "kind": "identidad",
+     "cvss": 8.8,
+     "epss": null,
+     "exploitPublic": true,
+     "assetId": "bh_rol_application_administr_2888fed0",
+     "edgeFrom": null,
+     "leadsTo": [
+      "bh_svc_integrador_de_factura_d77288d1",
+      "bh_svc_integrador_de_factura_d57285ab"
+     ],
+     "remediation": "ad_hygiene",
+     "technique": "Abuso de permisos: AZAddSecret (T1098.001)",
+     "attack": [
+      "T1098.001"
+     ],
+     "description": "AZAddSecret: INTEGRADOR DE FACTURAS (aplicación), INTEGRADOR DE FACTURAS."
+    },
+    {
+     "cve": null,
+     "kev": false,
+     "status": "abierto",
+     "sources": [
+      "bloodhound"
+     ],
+     "id": "BH-ACL-e16fcf44",
+     "title": "Sesión abierta en PC-CONTA-07.EJEMPLO-FICTICIO.TEST: ADM.PEDRO",
+     "kind": "identidad",
+     "cvss": 7.5,
+     "epss": null,
+     "exploitPublic": true,
+     "assetId": "bh_comp_pc_conta_07_ejemplo_f_e538e8bc",
+     "edgeFrom": null,
+     "leadsTo": [
+      "bh_usr_adm_pedro_ejemplo_fic_88a1b817"
+     ],
+     "remediation": "ad_hygiene",
+     "technique": "Robo de credenciales en memoria (T1003.001)",
+     "attack": [
+      "T1003.001"
+     ],
+     "description": "HasSession: ADM.PEDRO."
+    },
+    {
+     "cve": null,
+     "kev": false,
+     "status": "abierto",
+     "sources": [
+      "bloodhound"
+     ],
+     "id": "BH-ACL-fe1213fe",
+     "title": "SVC_BACKUP: control total sobre OPERADORES DE IDENTIDAD",
+     "kind": "identidad",
+     "cvss": 8.8,
+     "epss": null,
+     "exploitPublic": true,
+     "assetId": "bh_usr_svc_backup_ejemplo_fi_89a1b9aa",
+     "edgeFrom": null,
+     "leadsTo": [
+      "bh_grp_operadores_de_identid_0d0a56a5"
+     ],
+     "remediation": "ad_hygiene",
+     "technique": "Abuso de permisos: GenericAll (T1098)",
+     "attack": [
+      "T1098"
+     ],
+     "description": "GenericAll: OPERADORES DE IDENTIDAD."
+    },
+    {
+     "cve": null,
+     "kev": false,
+     "status": "abierto",
+     "sources": [
+      "bloodhound"
+     ],
+     "id": "BH-ACL-49e60622",
+     "title": "SOPORTE N1: administración local sobre 2 objetos",
+     "kind": "identidad",
+     "cvss": 7.5,
+     "epss": null,
+     "exploitPublic": true,
+     "assetId": "bh_grp_soporte_n1_ejemplo_fi_0a0a51ec",
+     "edgeFrom": null,
+     "leadsTo": [
+      "bh_comp_app02_ejemplo_ficticio_test",
+      "bh_comp_pc_conta_07_ejemplo_f_e538e8bc"
+     ],
+     "remediation": "ad_hygiene",
+     "technique": "Abuso de permisos: AdminTo (T1021.002)",
+     "attack": [
+      "T1021.002"
+     ],
+     "description": "AdminTo: APP02.EJEMPLO-FICTICIO.TEST, PC-CONTA-07.EJEMPLO-FICTICIO.TEST."
+    },
+    {
+     "cve": null,
+     "kev": false,
+     "status": "abierto",
+     "sources": [
+      "bloodhound"
+     ],
+     "id": "BH-ACL-5557c4d8",
+     "title": "OPERADORES DE IDENTIDAD: alta de miembros sobre DOMAIN ADMINS",
+     "kind": "identidad",
+     "cvss": 8,
+     "epss": null,
+     "exploitPublic": true,
+     "assetId": "bh_grp_operadores_de_identid_0d0a56a5",
+     "edgeFrom": null,
+     "leadsTo": [
+      "bh_grp_domain_admins_ejemplo_62395ccc"
+     ],
+     "remediation": "ad_hygiene",
+     "technique": "Abuso de permisos: AddMember (T1098)",
+     "attack": [
+      "T1098"
+     ],
+     "description": "AddMember: DOMAIN ADMINS."
+    }
+   ],
+   "edges": [
+    {
+     "id": "bh_85a1c3a5",
+     "from": "bh_vm_vm_informes",
+     "to": "bh_svc_integrador_de_factura_d57285ab",
+     "technique": "Usa la identidad administrada",
+     "certain": true
+    },
+    {
+     "id": "bh_256bea5a",
+     "from": "bh_usr_laura_soporte_ejemplo_cb6df8bf",
+     "to": "bh_grp_operadores_de_aplicaciones",
+     "technique": "Pertenece al grupo",
+     "certain": true
+    },
+    {
+     "id": "bh_f6ac2da3",
+     "from": "bh_usr_admin_nube_ejemplo_fi_cc6dfa52",
+     "to": "bh_rol_global_administrator_362d267b",
+     "technique": "Tiene el rol",
+     "certain": true
+    },
+    {
+     "id": "bh_cc60486e",
+     "from": "bh_grp_operadores_de_aplicaciones",
+     "to": "bh_rol_application_administr_2888fed0",
+     "technique": "Tiene el rol",
+     "certain": true
+    },
+    {
+     "id": "bh_aca18efc",
+     "from": "bh_svc_integrador_de_factura_d77288d1",
+     "to": "bh_svc_integrador_de_factura_d57285ab",
+     "technique": "La aplicación actúa como",
+     "certain": true
+    },
+    {
+     "id": "bh_3d2be2fe",
+     "from": "bh_svc_integrador_de_factura_d57285ab",
+     "to": "bh_rol_global_administrator_362d267b",
+     "technique": "Tiene el rol",
+     "certain": true
+    },
+    {
+     "id": "bh_22395503",
+     "from": "bh_rol_global_administrator_362d267b",
+     "to": "bh_ten_ejemplo_ficticio",
+     "technique": "Administra el inquilino",
+     "certain": true
+    },
+    {
+     "id": "bh_bbf97fb8",
+     "from": "bh_comp_dc01_ejemplo_ficticio_test",
+     "to": "bh_dom_ejemplo_ficticio_test",
+     "technique": "Controla el dominio",
+     "certain": true
+    },
+    {
+     "id": "bh_d69d0915",
+     "from": "bh_usr_svc_backup_ejemplo_fi_89a1b9aa",
+     "to": "bh_grp_domain_users_ejemplo__63395e5f",
+     "technique": "Pertenece al grupo",
+     "certain": true
+    },
+    {
+     "id": "bh_aab5147c",
+     "from": "bh_usr_becario_rrhh_ejemplo__8aa1bb3d",
+     "to": "bh_grp_domain_users_ejemplo__63395e5f",
+     "technique": "Pertenece al grupo",
+     "certain": true
+    },
+    {
+     "id": "bh_795a6a7c",
+     "from": "bh_usr_laura_soporte_ejemplo_87a1b684",
+     "to": "bh_grp_soporte_n1_ejemplo_fi_0a0a51ec",
+     "technique": "Pertenece al grupo",
+     "certain": true
+    },
+    {
+     "id": "bh_56ff472f",
+     "from": "bh_usr_laura_soporte_ejemplo_87a1b684",
+     "to": "bh_grp_domain_users_ejemplo__63395e5f",
+     "technique": "Pertenece al grupo",
+     "certain": true
+    },
+    {
+     "id": "bh_67c3c3c4",
+     "from": "bh_usr_laura_soporte_ejemplo_87a1b684",
+     "to": "bh_usr_laura_soporte_ejemplo_cb6df8bf",
+     "technique": "Sincronizada con Entra ID",
+     "certain": true
+    },
+    {
+     "id": "bh_a406c151",
+     "from": "bh_usr_adm_pedro_ejemplo_fic_88a1b817",
+     "to": "bh_grp_domain_admins_ejemplo_62395ccc",
+     "technique": "Pertenece al grupo",
+     "certain": true
+    },
+    {
+     "id": "bh_a306bfbe",
+     "from": "bh_usr_adm_pedro_ejemplo_fic_88a1b817",
+     "to": "bh_grp_domain_users_ejemplo__63395e5f",
+     "technique": "Pertenece al grupo",
+     "certain": true
+    },
+    {
+     "id": "bh_20364919",
+     "from": "bh_usr_ana_ventas_ejemplo_fi_85a1b35e",
+     "to": "bh_grp_domain_users_ejemplo__63395e5f",
+     "technique": "Pertenece al grupo",
+     "certain": true
+    },
+    {
+     "id": "bh_de2bc175",
+     "from": "bh_usr_administrator_ejemplo_ea3c717b",
+     "to": "bh_grp_domain_admins_ejemplo_62395ccc",
+     "technique": "Pertenece al grupo",
+     "certain": true
+    },
+    {
+     "id": "bh_dd2bbfe2",
+     "from": "bh_usr_administrator_ejemplo_ea3c717b",
+     "to": "bh_grp_domain_users_ejemplo__63395e5f",
+     "technique": "Pertenece al grupo",
+     "certain": true
+    },
+    {
+     "id": "bh_7bbd4170",
+     "from": "bh_grp_domain_users_ejemplo__63395e5f",
+     "to": "bh_tpl_usuarioweb_ejemplo_fi_331a1276",
+     "technique": "Puede solicitar el certificado",
+     "certain": true
+    }
+   ],
+   "scenarios": [
+    {
+     "id": "bh-usuario",
+     "name": "Usuario del dominio comprometido",
+     "kind": "identidad",
+     "assets": [
+      "bh_grp_domain_users_ejemplo__63395e5f"
+     ]
+    }
+   ],
+   "summary": {
+    "totalComputers": 4,
+    "totalUsers": 8,
+    "totalGroups": 8,
+    "domainControllers": 1,
+    "kerberoastable": 1,
+    "asrepRoastable": 1,
+    "unconstrainedDelegation": 1,
+    "edgesCreated": 32,
+    "omitted": 3,
+    "assumed": false
+   }
+  }
+ }
+}

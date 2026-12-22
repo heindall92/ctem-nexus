@@ -10,7 +10,7 @@ import { Empty, PageHeader, Reveal, SectionTitle, Segmented } from '../component
 import { SLA_POLICIES } from '../engine/constants';
 import { argosFor, argosUrl, CONTROLS } from '../engine/controls';
 import {
-  applyKairos, contradictions, controlEvidence, detectEcosystem, kairosPlan, makeEnvelope, ownerRows, parseAdAuditor, parseMcpShield,
+  applyKairos, contradictions, funcionesKairos, controlEvidence, detectEcosystem, kairosPlan, makeEnvelope, ownerRows, parseAdAuditor, parseMcpShield,
   planOwners, rosettaStates, SLA_FOR_CATEGORY, studioInfo, toKairos, toNorvik, toStudio, type EcoDetected, type KairosItem,
 } from '../engine/ecosystem';
 import { isActive } from '../engine/engine';
@@ -139,7 +139,7 @@ export function Ecosystem() {
     if (!kairos) return;
     const chosen = kairos.items.filter((i) => pairs[i.kid]).map((i) => ({ item: i, assetId: pairs[i.kid] }));
     const r = applyKairos(assets, chosen);
-    replaceAssets(r.assets, { tool: 'kairos', dir: 'entrada', tipo: 'bia', detail: `${kairos.project || detected!.file}: ${chosen.length} activos vinculados, ${r.changed} cambian` });
+    replaceAssets(r.assets, { tool: 'kairos', dir: 'entrada', tipo: 'bia', detail: `${kairos.project || detected!.file}: ${chosen.length} activos vinculados, ${r.changed} cambian` }, funcionesKairos(chosen));
     notify(L(`KAIROS: ${plural(chosen.length, 'activo vinculado', 'activos vinculados')}; ${plural(r.changed, 'cambia', 'cambian')} de criticidad o responsable.`, `KAIROS: ${plural(chosen.length, 'asset linked', 'assets linked')}; ${r.changed} changed criticality or owner.`));
     done();
   };

@@ -1,0 +1,51 @@
+{
+ "_aviso": "Exportación FICTICIA para probar CTEM-Nexus. Dominio, SID y cuentas inventados.",
+ "data": [
+  {
+   "Properties": {
+    "name": "USUARIOWEB@EJEMPLO-FICTICIO.TEST",
+    "domain": "EJEMPLO-FICTICIO.TEST",
+    "enrolleesuppliessubject": true,
+    "authenticationenabled": true,
+    "requiresmanagerapproval": false,
+    "authorizedsignatures": 0
+   },
+   "Aces": [
+    {
+     "PrincipalSID": "S-1-5-21-1111111111-2222222222-3333333333-513",
+     "PrincipalType": "Group",
+     "RightName": "Enroll",
+     "IsInherited": false
+    }
+   ],
+   "ObjectIdentifier": "7A1D3C52-0000-4000-8000-000000000001",
+   "IsDeleted": false
+  },
+  {
+   "Properties": {
+    "name": "SERVIDORWEB@EJEMPLO-FICTICIO.TEST",
+    "domain": "EJEMPLO-FICTICIO.TEST",
+    "enrolleesuppliessubject": true,
+    "authenticationenabled": false,
+    "requiresmanagerapproval": false,
+    "authorizedsignatures": 0
+   },
+   "Aces": [
+    {
+     "PrincipalSID": "S-1-5-21-1111111111-2222222222-3333333333-513",
+     "PrincipalType": "Group",
+     "RightName": "Enroll",
+     "IsInherited": false
+    }
+   ],
+   "ObjectIdentifier": "7A1D3C52-0000-4000-8000-000000000002",
+   "IsDeleted": false
+  }
+ ],
+ "meta": {
+  "methods": 0,
+  "type": "certtemplates",
+  "count": 2,
+  "version": 6
+ }
+}

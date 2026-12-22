@@ -1,0 +1,31 @@
+{
+ "_aviso": "Exportación FICTICIA para probar CTEM-Nexus. Dominio, SID y cuentas inventados.",
+ "data": [
+  {
+   "Properties": {
+    "name": "CA-CORP@EJEMPLO-FICTICIO.TEST",
+    "domain": "EJEMPLO-FICTICIO.TEST"
+   },
+   "HostingComputer": "S-1-5-21-1111111111-2222222222-3333333333-1002",
+   "EnabledCertTemplates": [
+    {
+     "ObjectIdentifier": "7A1D3C52-0000-4000-8000-000000000001",
+     "ObjectType": "CertTemplate"
+    },
+    {
+     "ObjectIdentifier": "7A1D3C52-0000-4000-8000-000000000002",
+     "ObjectType": "CertTemplate"
+    }
+   ],
+   "Aces": [],
+   "ObjectIdentifier": "7A1D3C52-0000-4000-8000-0000000000CA",
+   "IsDeleted": false
+  }
+ ],
+ "meta": {
+  "methods": 0,
+  "type": "enterprisecas",
+  "count": 1,
+  "version": 6
+ }
+}

@@ -1,15 +1,19 @@
 import { Plus, Route, ShieldCheck, ShieldOff, Trash2, Undo2, Users } from 'lucide-react';
-import { useRef, useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useVentana } from '../lib/ventana';
 import { AttackGraph } from '../components/AttackGraph';
 import { BloodHoundUploader } from '../components/BloodHoundUploader';
 import { Modal, TopBar } from '../components/Shell';
 import { BandBadge, DemoBadge, Empty, PageHeader, SectionTitle } from '../components/ui';
 import { useResult } from '../lib/analysis';
-import { BAND_COLOR, n1 } from '../lib/format';
+import { BAND_COLOR, cuenta, n1, plural } from '../lib/format';
+import { escenarioActivo } from '../engine/escenarios';
+import { EscenariosPanel, ObjetivosPanel, textoRuta } from '../components/Escenarios';
 import { screen, useL } from '../i18n';
 import { nextId, useStore } from '../store/store';
 import { StatusPill } from './Prioritization';
+
+const MAX_RELACIONES = 200;
 
 export function AttackPaths() {
   const c = screen[useStore((s) => s.lang)];
@@ -24,10 +28,15 @@ export function AttackPaths() {
   const g = result.graph;
   const [selPath, setSelPath] = useState<number | null>(null);
   const [focusNode, setFocusNode] = useState<string | null>(null);
+  const escenario = escenarioActivo(project);
+  const desde = escenario?.name ?? 'Internet';
   const [showBloodhound, setShowBloodhound] = useState(false);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [tech, setTech] = useState('');
+
+  // La ruta elegida es una posición en la lista: al cambiar el grafo, ya no es la misma.
+  useEffect(() => { setSelPath(null); setFocusNode((n) => (n && g.nodes.some((x) => x.id === n) ? n : null)); }, [g]);
 
   const label = useMemo(() => new Map(g.nodes.map((n) => [n.id, n.label])), [g.nodes]);
   const visiblePaths = g.paths.map((p, i) => ({ p, i })).filter(({ p }) => !focusNode || p.nodes.includes(focusNode));
@@ -72,14 +81,15 @@ export function AttackPaths() {
           eyebrow={L('Fase 4 · Validación', 'Stage 4 · Validation')}
           title={c.pathsTitle}
           badge={project.demo ? <DemoBadge /> : undefined}
-          lead={L(`${g.paths.length} rutas desde Internet hasta los activos críticos y ${g.chokePoints.length} puntos de estrangulamiento. Valida cada hallazgo para confirmar o descartar sus rutas.`, `${g.paths.length} paths from the Internet to the critical assets and ${g.chokePoints.length} choke points. Validate each finding to confirm or rule out its paths.`)}
+          lead={L(`${cuenta(g.total)} ${g.countMode === 'mas_cortas' ? 'rutas (las más cortas) ' : g.total === 1 ? 'ruta ' : 'rutas '}desde ${escenario ? `«${desde}»` : 'Internet'} hasta los objetivos y ${plural(g.chokePoints.length, 'punto', 'puntos')} de estrangulamiento. Valida cada hallazgo para confirmar o descartar sus rutas.`, `${cuenta(g.total)} ${g.countMode === 'mas_cortas' ? 'shortest ' : ''}${g.total === 1 ? 'path' : 'paths'} from ${escenario ? `“${desde}”` : 'the Internet'} to the targets and ${plural(g.chokePoints.length, 'choke point', 'choke points')}. Validate each finding to confirm or rule out its paths.`)}
           actions={<button type="button" className="btn" onClick={() => setShowBloodhound(true)}><Users className="size-4" />{L('Importar BloodHound (AD)', 'Import BloodHound (AD)')}</button>}
         />
+        <EscenariosPanel />
         <div className="flex flex-col gap-5">
           <section className="panel overflow-hidden">
             <SectionTitle
               title={L('Grafo de ataque', 'Attack graph')}
-              detail={L('Aristas derivadas de los hallazgos y de las aristas manuales. Pulsa un nodo o una ruta para resaltarla.', 'Edges derived from findings and manual edges. Select a node or a path to highlight it.')}
+              detail={L('Cada flecha es un movimiento que permite un hallazgo o una relación conocida. Pulsa un nodo o una ruta para resaltarla.', 'Each arrow is a move that a finding or a known relationship allows. Select a node or a path to highlight it.')}
               actions={
                 <div className="flex items-center gap-2 flex-wrap">
                   {(selPath !== null || focusNode) && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setSelPath(null); setFocusNode(null); }}>{L('Quitar resaltado', 'Clear highlight')}</button>}
@@ -91,15 +101,26 @@ export function AttackPaths() {
             </div>
             <div className="flex flex-wrap gap-4 border-t border-hairline px-5 py-2.5 text-xs text-ink-3">
               <Legend color="var(--color-alta)" text={L('Punto de estrangulamiento', 'Choke point')} />
-              <Legend color="var(--color-accent)" text={L('Ruta seleccionada / activo crítico', 'Selected path / critical asset')} />
+              <Legend color="var(--color-accent)" text={L('Ruta seleccionada / objetivo', 'Selected path / target')} />
               <Legend color="var(--color-ink-4)" text={L('Arista', 'Edge')} dashed={false} />
-              <Legend color="var(--color-ink-4)" text={L('Arista manual', 'Manual edge')} dashed />
+              <Legend color="var(--color-ink-4)" text={L('Relación conocida', 'Known relationship')} dashed />
             </div>
+            {g.blockedByNetwork.length > 0 && (
+              <details className="border-t border-hairline px-5 py-2.5 text-xs text-ink-2" data-testid="cortados-red">
+                <summary className="cursor-pointer">{L(`${plural(g.blockedByNetwork.length, 'movimiento descartado', 'movimientos descartados')} porque la red no lo permite`, `${plural(g.blockedByNetwork.length, 'move', 'moves')} ruled out because the network does not allow it`)}</summary>
+                <ul className="mt-2 flex flex-col gap-1 text-ink-3">
+                  {g.blockedByNetwork.slice(0, 50).map((id) => <li key={id}>{id.split('->').map((x) => label.get(x) ?? x).join(' → ')}</li>)}
+                  {g.blockedByNetwork.length > 50 && <li>{L(`y ${g.blockedByNetwork.length - 50} más`, `and ${g.blockedByNetwork.length - 50} more`)}</li>}
+                </ul>
+              </details>
+            )}
           </section>
 
           <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
+            <div className="flex flex-col gap-5">
+            <ObjetivosPanel graph={g} onNode={(id) => { setFocusNode(id); setSelPath(null); }} />
             <section className="panel overflow-hidden">
-              <SectionTitle title={L('Puntos de estrangulamiento', 'Choke points')} detail={L('Nodos y aristas presentes en ≥ 40 % de las rutas. Cortarlos rompe la mayoría de caminos.', 'Nodes and edges present in ≥ 40 % of paths. Cutting them breaks most routes.')} />
+              <SectionTitle title={L('Puntos de estrangulamiento', 'Choke points')} detail={L('En el 40 % de las rutas o más, o paso obligado hacia el 40 % de los objetivos o más.', 'On 40 % of the paths or more, or a mandatory step to 40 % of the targets or more.')} />
               <ul className="divide-hair border-t border-hairline">
                 {g.chokePoints.map((c) => (
                   <li key={c.id}>
@@ -107,7 +128,7 @@ export function AttackPaths() {
                       <span className="num w-11 text-[0.9375rem] font-semibold text-alta">{Math.round(c.share * 100)} %</span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-[0.8125rem] font-medium">{c.label}</span>
-                        <span className="block text-xs text-ink-3">{c.kind === 'nodo' ? L('Nodo', 'Node') : L('Arista', 'Edge')} · {L(`${c.paths} de ${g.paths.length} rutas`, `${c.paths} of ${g.paths.length} paths`)}</span>
+                        <span className="block text-xs text-ink-3">{c.kind === 'nodo' ? L('Nodo', 'Node') : L('Arista', 'Edge')} · {L(`${cuenta(c.paths)} de ${cuenta(g.total)} rutas`, `${cuenta(c.paths)} of ${cuenta(g.total)} paths`)}{c.isolates.length > 0 && <> · {L(`cortarlo aísla ${plural(c.isolates.length, 'objetivo', 'objetivos')}`, `cutting it isolates ${plural(c.isolates.length, 'target', 'targets')}`)}</>}</span>
                       </span>
                     </button>
                   </li>
@@ -115,8 +136,9 @@ export function AttackPaths() {
                 {g.chokePoints.length === 0 && <li className="px-5 py-4 text-ink-3">{L('Ninguno con los datos actuales.', 'None with the current data.')}</li>}
               </ul>
             </section>
+            </div>
             <section className="panel overflow-hidden">
-              <SectionTitle title={L('Rutas', 'Paths')} detail={focusNode ? L(`Que pasan por ${label.get(focusNode)}`, `Going through ${label.get(focusNode)}`) : g.truncated ? L('Lista truncada: demasiadas rutas', 'Truncated list: too many paths') : L('Ordenadas por descubrimiento', 'In discovery order')} />
+              <SectionTitle title={L('Rutas', 'Paths')} detail={focusNode ? L(`Que pasan por ${label.get(focusNode)}`, `Going through ${label.get(focusNode)}`) : g.truncated ? L(`Las ${g.paths.length.toLocaleString('es-ES')} más probables, de ${cuenta(g.total)}`, `The ${g.paths.length.toLocaleString('en-GB')} likeliest, out of ${cuenta(g.total)}`) : L('De más a menos probable', 'From most to least likely')} />
               <ol ref={rutasRef} className="max-h-[340px] divide-hair overflow-auto border-t border-hairline">
                 {vr.arriba > 0 && <li aria-hidden="true" data-hueco="1" style={{ height: vr.arriba }} />}
                 {visiblePaths.slice(vr.inicio, vr.fin).map(({ p, i }) => (
@@ -126,18 +148,18 @@ export function AttackPaths() {
                       <span className="min-w-0 flex-1 text-xs leading-relaxed text-ink-2">
                         {p.nodes.map((n, k) => <span key={n}>{k > 0 && <span className="px-1 text-ink-3">→</span>}<span className={k === p.nodes.length - 1 ? 'text-accent' : ''}>{label.get(n)}</span></span>)}
                       </span>
-                      <span className="num text-xs text-ink-3">{p.length} {p.length === 1 ? L('salto', 'hop') : L('saltos', 'hops')}</span>
+                      <span className="num shrink-0 text-right text-xs text-ink-3"><span className="block font-semibold text-ink-2">{textoRuta(L, p.probability, p.length)}</span>{p.length} {p.length === 1 ? L('salto', 'hop') : L('saltos', 'hops')}</span>
                     </button>
                   </li>
                 ))}
                 {vr.abajo > 0 && <li aria-hidden="true" data-hueco="1" style={{ height: vr.abajo }} />}
-                {visiblePaths.length === 0 && <li className="px-5 py-4 text-ink-3">{focusNode ? L('No hay rutas por este nodo.', 'No paths through this node.') : L('No hay rutas.', 'No paths.')} {L('Revisa que haya activos expuestos y activos críticos.', 'Check that there are exposed assets and critical assets.')}</li>}
+                {visiblePaths.length === 0 && <li className="px-5 py-4 text-ink-3">{focusNode ? L('No hay rutas por este nodo.', 'No paths through this node.') : L('No hay rutas.', 'No paths.')} {L('Revisa el punto de partida y los objetivos.', 'Check the starting point and the targets.')}</li>}
               </ol>
             </section>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="flex flex-col gap-5">
           <section className="panel overflow-hidden">
             <SectionTitle title={L('Validación de hallazgos', 'Finding validation')} detail={L('Confirma con pruebas controladas si cada hallazgo es explotable. «No explotable» elimina su arista del grafo y reduce su puntuación (×0,25); «Validado» suma 5 puntos.', 'Confirm with controlled tests whether each finding is exploitable. “Not exploitable” removes its edge from the graph and lowers its score (×0.25); “Validated” adds 5 points.')} />
             <div className="overflow-x-auto border-t border-hairline">
@@ -171,8 +193,8 @@ export function AttackPaths() {
           </section>
 
           <section className="panel overflow-hidden">
-            <SectionTitle title={L('Aristas manuales', 'Manual edges')} detail={L('Relaciones conocidas que no salen de un hallazgo (confianzas, credenciales compartidas…).', 'Known relationships that do not come from a finding (trusts, shared credentials…).')} />
-            <form className="flex flex-col gap-2 border-t border-hairline px-5 py-3" onSubmit={(e) => {
+            <SectionTitle title={L('Relaciones conocidas', 'Known relationships')} detail={L('Movimientos que no salen de un hallazgo: pertenencias a grupos, confianzas, credenciales compartidas…', 'Moves that do not come from a finding: group memberships, trusts, shared credentials…')} />
+            <form className="grid gap-2 border-t border-hairline px-5 py-3 md:grid-cols-[1fr_1fr_1.3fr_auto]" onSubmit={(e) => {
               e.preventDefault();
               if (!from || !to || from === to) return;
               addEdge({ id: nextId('e', project.edges.map((x) => x.id), 2), from, to, technique: tech.trim() || L('Movimiento lateral', 'Lateral movement') });
@@ -190,14 +212,15 @@ export function AttackPaths() {
               <input className="field" value={tech} onChange={(e) => setTech(e.target.value)} placeholder={L('Técnica (p. ej. reutilización de credenciales)', 'Technique (e.g. credential reuse)')} aria-label={L('Técnica', 'Technique')} />
               <button type="submit" className="btn" disabled={!from || !to || from === to}><Plus />{L('Añadir arista', 'Add edge')}</button>
             </form>
-            <ul className="divide-hair border-t border-hairline">
-              {project.edges.map((e) => (
+            <ul className="max-h-[420px] divide-hair overflow-y-auto border-t border-hairline">
+              {project.edges.slice(0, MAX_RELACIONES).map((e) => (
                 <li key={e.id} className="flex items-center gap-2 px-5 py-2.5 text-xs">
                   <span className="min-w-0 flex-1"><span className="text-ink">{label.get(e.from) ?? e.from} → {label.get(e.to) ?? e.to}</span><span className="block truncate text-ink-3">{e.technique}</span></span>
                   <button type="button" className="btn btn-ghost btn-sm btn-icon btn-danger" aria-label={L('Eliminar arista', 'Delete edge')} onClick={() => delEdge(e.id)}><Trash2 /></button>
                 </li>
               ))}
-              {project.edges.length === 0 && <li className="px-5 py-3 text-xs text-ink-3">{L('Sin aristas manuales.', 'No manual edges.')}</li>}
+              {project.edges.length > MAX_RELACIONES && <li className="px-5 py-3 text-xs text-ink-3">{L(`Se muestran ${MAX_RELACIONES} de ${project.edges.length.toLocaleString('es-ES')}. Todas cuentan en el grafo.`, `Showing ${MAX_RELACIONES} of ${project.edges.length.toLocaleString('en-GB')}. All of them count in the graph.`)}</li>}
+              {project.edges.length === 0 && <li className="px-5 py-3 text-xs text-ink-3">{L('Ninguna todavía.', 'None yet.')}</li>}
             </ul>
           </section>
         </div>

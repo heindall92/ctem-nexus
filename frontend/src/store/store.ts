@@ -1,17 +1,18 @@
 /* Estado de la aplicación (zustand). El proyecto se guarda en IndexedDB (lib/persistencia.ts) y los ajustes en
  * localStorage; si no hay IndexedDB, el proyecto vuelve a localStorage y, si tampoco, se queda en memoria con aviso. */
 import { create } from 'zustand';
-import { DEMO_ANCHOR, DEMO_ASSETS, DEMO_EDGES, DEMO_FINDINGS, DEMO_RANGES } from '../data/demo';
+import { DEMO_ANCHOR, DEMO_ASSETS, DEMO_EDGES, DEMO_FINDINGS, DEMO_NETWORK, DEMO_RANGES, DEMO_SCENARIOS } from '../data/demo';
 import { daysBetween, shiftDate } from '../engine/sla';
 import { acceptRisk, expireExceptions, isoDay, revokeRisk, type ExceptionInput } from '../engine/exceptions';
 import { statusForValidation, withStatus, type Validation } from '../engine/retest';
 import { applyIntel, type EpssCatalog, type IntelMeta, type KevCatalog } from '../engine/intel';
-import { MAX_ECO_LOG, MAX_IMPORTS, MAX_SNAPSHOTS, type EcoLog, type EnsLink, type ImportLog, type Project, type RosettaLinkData, type Snapshot } from '../engine/io';
+import { MAX_ECO_LOG, MAX_IMPORTS, MAX_SNAPSHOTS, type EcoLog, type EnsLink, type ImportLog, type KairosLink, type Project, type RosettaLinkData, type Snapshot } from '../engine/io';
 import { cifradoDisponible, cifrar, derivar, descifrar, descifrarCon, leerCabecera, type Llave } from '../engine/cripto';
 import { MAX_EXPORTACIONES, type Exportacion } from '../engine/integridad';
 import type { MapaSeudonimos } from '../engine/seudonimos';
 import type { ImportPlan } from '../engine/merge';
-import type { Asset, Finding, FindingStatus, ManualEdge, NetworkRange, ProfileId, SlaPolicy } from '../engine/types';
+import { ESCENARIO_INTERNET, fijarObjetivos, incorporar, sinActivo, type DatosImportados, type ReglasRed } from '../engine/escenarios';
+import type { Asset, Finding, FindingStatus, ManualEdge, NetworkRange, ProfileId, Scenario, SlaPolicy } from '../engine/types';
 import { setFormatLang } from '../lib/format';
 import { leerPropioEnSegundoPlano } from '../lib/segundo-plano';
 import { proyectoComoBlob } from '../lib/serializar';
@@ -90,7 +91,14 @@ interface State extends Persisted {
   deleteRange: (id: string) => void;
   upsertFinding: (f: Finding) => void;
   addFindings: (fs: Finding[]) => void;
-  importNmapResult: (data: { assets?: Asset[]; findings?: Finding[]; ranges?: NetworkRange[]; edges?: ManualEdge[] }) => void;
+  /** Incorpora lo leído de Nmap o BloodHound sin pisar lo que ya decidió una persona. */
+  importNmapResult: (data: DatosImportados) => void;
+  setScenario: (id: string) => void;
+  upsertScenario: (s: Scenario) => void;
+  deleteScenario: (id: string) => void;
+  setNetwork: (n: ReglasRed) => void;
+  /** Deja como objetivos del atacante solo estos activos. */
+  setTargets: (ids: ReadonlySet<string>) => void;
   deleteFinding: (id: string) => void;
   setStatus: (id: string, status: FindingStatus) => void;
   /** Guarda la evidencia de validación y ajusta el estado (explotado → validado; si no, no explotable). */
@@ -117,7 +125,7 @@ interface State extends Persisted {
   deleteSnapshot: (at: string) => void;
   setSlaPolicy: (p: SlaPolicy) => void;
   /** Sustituye los activos (criticidad desde KAIROS, responsables desde Norvik) y registra el intercambio. */
-  replaceAssets: (assets: Asset[], log: Omit<EcoLog, 'at'>) => void;
+  replaceAssets: (assets: Asset[], log: Omit<EcoLog, 'at'>, kairos?: KairosLink['functions']) => void;
   linkEns: (ens: Omit<EnsLink, 'at'> | null, policy: SlaPolicy, log: Omit<EcoLog, 'at'> | null) => void;
   linkRosetta: (r: Omit<RosettaLinkData, 'at'> | null, log: Omit<EcoLog, 'at'> | null) => void;
   logEco: (log: Omit<EcoLog, 'at'>) => void;
@@ -140,6 +148,7 @@ export const demoProject = (today: Date = new Date()): Project => {
   return {
     format: 'ctem-nexus', version: 1, name: 'Ejemplo · Industrias Meridiano S.A.', demo: true,
     assets: structuredClone(DEMO_ASSETS), ranges: structuredClone(DEMO_RANGES), findings, edges: structuredClone(DEMO_EDGES),
+    scenarios: structuredClone(DEMO_SCENARIOS), network: structuredClone(DEMO_NETWORK),
   };
 };
 const defaults: Settings = { useApi: false, apiUrl: 'http://127.0.0.1:8000', theme: 'dark', lang: 'es', accent: 'azul', profile: { nombre: '', rol: '', organizacion: '', correo: '' } };
@@ -261,31 +270,37 @@ export const useStore = create<State>()((set, get) => ({
     for (const a of as) assets = upsert(assets, a);
     return { project: { ...s.project, assets } };
   }),
-  deleteAsset: (id) => set((s) => ({ project: { ...s.project, assets: s.project.assets.filter((a) => a.id !== id), edges: s.project.edges.filter((e) => e.from !== id && e.to !== id) } })),
+  deleteAsset: (id) => set((s) => ({ project: sinActivo(s.project, id) })),
   upsertRange: (r) => set((s) => ({ project: { ...s.project, ranges: upsert(s.project.ranges, r) } })),
   addRanges: (rs) => set((s) => {
     let ranges = s.project.ranges;
     for (const r of rs) ranges = upsert(ranges, r);
     return { project: { ...s.project, ranges } };
   }),
-  deleteRange: (id) => set((s) => ({ project: { ...s.project, ranges: s.project.ranges.filter((r) => r.id !== id) } })),
+  deleteRange: (id) => set((s) => ({
+    project: {
+      ...s.project, ranges: s.project.ranges.filter((r) => r.id !== id),
+      ...(s.project.network ? { network: { ...s.project.network, rules: s.project.network.rules.filter((r) => r.from !== id && r.to !== id) } } : {}),
+    },
+  })),
   upsertFinding: (f) => set((s) => ({ project: { ...s.project, findings: upsert(s.project.findings, f) } })),
   addFindings: (fs) => set((s) => {
     let findings = s.project.findings;
     for (const f of fs) findings = upsert(findings, f);
     return { project: { ...s.project, findings } };
   }),
-  importNmapResult: (data) => set((s) => {
-    let assets = s.project.assets;
-    for (const a of data.assets ?? []) assets = upsert(assets, a);
-    let findings = s.project.findings;
-    for (const f of data.findings ?? []) findings = upsert(findings, f);
-    let ranges = s.project.ranges;
-    for (const r of data.ranges ?? []) ranges = upsert(ranges, r);
-    let edges = s.project.edges;
-    for (const e of data.edges ?? []) edges = upsert(edges, e);
-    return { project: { ...s.project, assets, findings, ranges, edges } };
+  importNmapResult: (data) => set((s) => ({ project: incorporar(s.project, data, today()) })),
+  setScenario: (id) => set((s) => {
+    const { activeScenario: _, ...project } = s.project;
+    return { project: id === ESCENARIO_INTERNET ? project : { ...project, activeScenario: id }, simFixed: [] };
   }),
+  upsertScenario: (sc) => set((s) => ({ project: { ...s.project, scenarios: upsert(s.project.scenarios ?? [], sc) } })),
+  deleteScenario: (id) => set((s) => {
+    const { activeScenario, ...project } = s.project;
+    return { project: { ...project, scenarios: (s.project.scenarios ?? []).filter((x) => x.id !== id), ...(activeScenario && activeScenario !== id ? { activeScenario } : {}) } };
+  }),
+  setNetwork: (network) => set((s) => ({ project: { ...s.project, network } })),
+  setTargets: (ids) => set((s) => ({ project: { ...s.project, assets: fijarObjetivos(s.project.assets, ids) } })),
   deleteFinding: (id) => set((s) => ({ project: { ...s.project, findings: s.project.findings.filter((f) => f.id !== id) }, selectedFinding: null })),
   setStatus: (id, status) => set((s) => ({
     project: { ...s.project, findings: s.project.findings.map((f) => (f.id === id ? withStatus(f, status, today()) : f)) },
@@ -352,7 +367,7 @@ export const useStore = create<State>()((set, get) => ({
   })),
   deleteSnapshot: (at) => set((s) => ({ project: { ...s.project, snapshots: (s.project.snapshots ?? []).filter((x) => x.at !== at) } })),
   setSlaPolicy: (slaPolicy) => set((s) => ({ project: { ...s.project, slaPolicy } })),
-  replaceAssets: (assets, log) => set((s) => ({ project: withLog({ ...s.project, assets }, log) })),
+  replaceAssets: (assets, log, kairos) => set((s) => ({ project: withLog({ ...s.project, assets, ...(kairos ? { kairos: { at: today(), functions: kairos } } : {}) }, log) })),
   linkEns: (ens, slaPolicy, log) => set((s) => {
     const project: Project = { ...s.project, slaPolicy };
     if (ens) project.ens = { ...ens, at: today() }; else delete project.ens;

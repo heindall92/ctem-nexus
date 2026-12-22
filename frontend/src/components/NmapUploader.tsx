@@ -5,6 +5,9 @@ import { readFile } from '../lib/download';
 import { assetTypeLabel, plural } from '../lib/format';
 import { pedirApi } from '../lib/api';
 import { useStore } from '../store/store';
+import { isCrown } from '../engine/engine';
+import { deducirRed, ESCENARIO_INTERNET } from '../engine/escenarios';
+import { Field } from './ui';
 import { ZonaSoltar } from './ZonaSoltar';
 import { useL } from '../i18n';
 
@@ -17,6 +20,9 @@ export function NmapUploader({ onDone }: Props) {
   const settings = useStore((s) => s.settings);
   const importNmap = useStore((s) => s.importNmapResult);
   const notify = useStore((s) => s.notify);
+  const project = useStore((s) => s.project);
+  /** Id de un rango, «internet» o vacío si no se sabe. */
+  const [desde, setDesde] = useState('');
 
   const [file, setFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
@@ -80,11 +86,19 @@ export function NmapUploader({ onDone }: Props) {
 
   const handleApply = () => {
     if (!result) return;
+    const nuevos = result.ranges.filter((r) => !project.ranges.some((x) => x.cidr === r.cidr));
+    const alcanzados = result.assets.filter((a) => a.tags.length);
+    const red = desde ? deducirRed(desde, alcanzados, [...project.ranges, ...nuevos], project.network?.rules ?? []) : null;
+    const expuestos = new Set(red?.expuestos);
     importNmap({
-      assets: result.assets,
+      assets: result.assets.map((a) => (expuestos.has(a.id) ? { ...a, internetExposed: true } : a)),
       findings: result.findings,
       ranges: result.ranges,
+      ...(red?.nuevas ? { network: { enabled: project.network?.enabled ?? false, rules: red.rules } } : {}),
     });
+    if (red?.nuevas) {
+      notify(L(`${plural(red.nuevas, 'regla de red deducida', 'reglas de red deducidas')} del escaneo.${project.network?.enabled ? '' : ' Actívalas en Alcance cuando la matriz esté completa.'}`, `${plural(red.nuevas, 'network rule', 'network rules')} deduced from the scan.${project.network?.enabled ? '' : ' Turn them on in Scoping when the matrix is complete.'}`), 'info');
+    }
     notify(
       L(`Ingestados ${plural(result.assets.length, 'activo', 'activos')} y ${plural(result.findings.length, 'hallazgo', 'hallazgos')} desde Nmap.`, `Imported ${plural(result.assets.length, 'asset', 'assets')} and ${plural(result.findings.length, 'finding', 'findings')} from Nmap.`),
       'ok',
@@ -124,8 +138,14 @@ export function NmapUploader({ onDone }: Props) {
           />
         </div>
 
-        {/* Botón de análisis */}
-        <div className="mt-4 flex justify-end">
+        <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
+          <Field label={L('¿Desde dónde se lanzó?', 'Where was it run from?')} hint={desde === ESCENARIO_INTERNET ? L('Lo que tenga puertos abiertos quedará como expuesto a Internet.', 'Anything with open ports will be marked as exposed to the Internet.') : desde ? L('Sus puertos abiertos prueban a qué segmentos llega este.', 'Its open ports prove which segments this one can reach.') : L('Sirve para saber qué segmentos se ven entre sí.', 'It tells which segments can reach each other.')}>
+            <select className="field sm:w-72" value={desde} onChange={(e) => setDesde(e.target.value)}>
+              <option value="">{L('No lo sé', 'I don’t know')}</option>
+              <option value={ESCENARIO_INTERNET}>Internet</option>
+              {project.ranges.map((r) => <option key={r.id} value={r.id}>{r.label && r.label !== r.cidr ? `${r.label} · ${r.cidr}` : r.cidr}</option>)}
+            </select>
+          </Field>
           <button
             type="button"
             className="btn btn-primary rounded-full px-5"
@@ -179,8 +199,8 @@ export function NmapUploader({ onDone }: Props) {
               {result.assets.slice(0, 6).map((a) => (
                 <div key={a.id} className="flex items-center justify-between px-3.5 py-2.5 text-xs">
                   <div className="flex items-center gap-2.5">
-                    {a.criticality === 5 ? (
-                      <span title={L('Activo crítico', 'Critical asset')}><Crown className="size-3.5 text-accent" /></span>
+                    {isCrown(a) ? (
+                      <span title={L('Objetivo del atacante', 'Attacker target')}><Crown className="size-3.5 text-accent" /></span>
                     ) : (
                       <Server className="size-3.5 text-ink-3" />
                     )}

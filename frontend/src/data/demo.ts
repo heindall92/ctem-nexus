@@ -1,6 +1,7 @@
 /* Datos de EJEMPLO (ficticios) para explorar CTEM-Nexus. Direcciones de documentación (RFC 5737) y redes privadas.
  * Los valores de EPSS son orientativos: consulta FIRST EPSS y el catálogo CISA KEV antes de decidir con datos reales. */
-import type { Asset, Finding, ManualEdge, NetworkRange } from '../engine/types';
+import type { ReglasRed } from '../engine/escenarios';
+import type { Asset, Finding, ManualEdge, NetworkRange, Scenario } from '../engine/types';
 
 export const DEMO_ASSETS: Asset[] = [
   { id: 'a01', name: 'Portal web de clientes', type: 'aplicacion_web', ip: '203.0.113.10', owner: 'Equipo Web', criticality: 4, internetExposed: true, tags: ['dmz', 'java'] },
@@ -57,3 +58,14 @@ export const DEMO_FINDINGS: Finding[] = [
 export const DEMO_EDGES: ManualEdge[] = [
   { id: 'e01', from: 'a05', to: 'a07', technique: 'Inscripción de certificados desde puestos de usuario' },
 ];
+
+export const DEMO_SCENARIOS: Scenario[] = [
+  { id: 'esc1', name: 'Puesto de usuario comprometido', kind: 'puesto', assets: ['a05'] },
+  { id: 'esc2', name: 'Proveedor con acceso por VPN', kind: 'proveedor', assets: ['a03'] },
+];
+
+/** Reglas entre segmentos del ejemplo. Vienen sin activar: al activarlas, los puestos dejan de llegar a la base de datos. */
+export const DEMO_NETWORK: ReglasRed = {
+  enabled: false,
+  rules: [{ from: 'r01', to: 'r03' }, { from: 'r01', to: 'r05' }, { from: 'r03', to: 'r04' }, { from: 'r03', to: 'r02' }, { from: 'r05', to: 'r03' }, { from: 'r05', to: 'r02' }],
+};

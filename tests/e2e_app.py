@@ -183,7 +183,7 @@ def escritorio(b, tmp):
     bh.locator('input[type="file"]').set_input_files(str(ROOT / "shared" / "samples" / "bloodhound-ejemplo.json"))
     bh.get_by_role("button", name="Analizar BloodHound").click()
     expect(bh.get_by_text("Estructura de Active Directory analizada")).to_be_visible()
-    bh.get_by_role("button", name="Mapear topología de AD en CTEM-Nexus").click()
+    bh.get_by_role("button", name="Incorporar al grafo de ataque").click()
     check("BloodHound añade hallazgos de identidad (kerberoasting, AS-REP, delegación)", J(f"{S}.project.findings.length") >= antes + 3, f"{antes} → {J(f'{S}.project.findings.length')}")
     if page.get_by_role("dialog").count():
         page.keyboard.press("Escape")
@@ -325,7 +325,7 @@ def escritorio(b, tmp):
     page.get_by_label("Dar por corregido H-001").check()
     check("marcar un hallazgo lo simula al instante", J(f"{S}.simFixed") == ["H-001"] and "antes" in page.get_by_test_id("sim-indice").inner_text())
     page.get_by_role("button", name="Simular el plan").click()
-    check("el plan simulado deja cero rutas hacia los activos críticos", re.search(r"\n0\n", page.get_by_test_id("sim-rutas").inner_text()) is not None, page.get_by_test_id("sim-rutas").inner_text())
+    check("el plan simulado deja cero rutas hacia los objetivos", re.search(r"\n0\n", page.get_by_test_id("sim-rutas").inner_text()) is not None, page.get_by_test_id("sim-rutas").inner_text())
     check("el plan propone juntos los dos fallos de Citrix", page.get_by_test_id("pasos-plan").get_by_text("solo juntos cortan su arista").count() == 1)
     check("la simulación no modifica el proyecto", J(f"JSON.stringify({S}.project)") == proyecto)
     nav(page, "Inicio"); nav(page, "¿Y si…?")
@@ -407,7 +407,7 @@ def escritorio(b, tmp):
     page.get_by_role("tab", name="Ingesta de datos").click()
     with page.expect_download() as d:
         page.get_by_role("button", name="Descargar el ejemplo de KAIROS (kairos-meridiano.json)").click()
-    check("la ayuda descarga los ficheros de ejemplo, idénticos a shared/samples", pathlib.Path(d.value.path()).read_bytes() == (ROOT / "shared" / "samples" / "ecosistema" / "kairos-meridiano.json").read_bytes() and page.get_by_test_id("ficheros-ejemplo").get_by_role("button").count() == 21)
+    check("la ayuda descarga los ficheros de ejemplo, idénticos a shared/samples", pathlib.Path(d.value.path()).read_bytes() == (ROOT / "shared" / "samples" / "ecosistema" / "kairos-meridiano.json").read_bytes() and page.get_by_test_id("ficheros-ejemplo").get_by_role("button").count() == 28)
     page.get_by_role("tab", name="Acerca de").click()
     check("«Acerca de» enlaza las webs del ecosistema", page.get_by_role("link", name="Abrir ARGOS").count() == 1 and page.get_by_role("link", name="Abrir Rosetta").count() == 1)
     page.keyboard.press("Escape")
@@ -854,6 +854,184 @@ def datos_reales(b, tmp):
     ctx.close()
 
 
+def red_grande(n):
+    """n equipos en seis segmentos; cada uno lleva a otros más adentro. Determinista."""
+    seg = ["DMZ", "Aplicaciones", "Usuarios", "Datos", "Gestión", "Planta"]
+    return {
+        "format": "ctem-nexus", "version": 1, "name": "Red grande", "demo": False, "edges": [],
+        "ranges": [{"id": f"r{k}", "cidr": f"10.{k}.0.0/16", "label": s, "inScope": True} for k, s in enumerate(seg)],
+        "assets": [{"id": f"n{i}", "name": f"srv-{i:04d}", "type": "servidor", "ip": f"10.{i * 6 // n}.{i % 4}.{i % 250 + 1}", "owner": "TI", "criticality": 5 if i >= n - 5 else 3, "internetExposed": i < 10, "tags": []} for i in range(n)],
+        "findings": [{"id": f"H-{i}", "title": f"Fallo {i}", "kind": "cve", "cvss": 7, "epss": 0.3, "kev": i % 30 == 0, "exploitPublic": i % 4 == 0, "assetId": f"n{i % n}", "status": "abierto", "remediation": "patch_cve",
+                      "leadsTo": [f"n{min(n - 1, i % n + 1 + i * 37 % (n // 6))}"]} for i in range(int(n * 1.4))],
+    }
+
+
+def grafo_de_ataque(b, tmp):
+    """1.5.0: escenarios, objetivos, reglas de red, identidades, corte mínimo y vistas del grafo."""
+    print("Grafo de ataque")
+    ctx, page, problemas = abrir(b)
+    J = page.evaluate
+    rutas = lambda: page.get_by_test_id("ruta")
+    J(f"{S}.loadDemo()")
+    nav(page, "Rutas de ataque")
+
+    # Escenarios de brecha asumida
+    tabla = page.get_by_test_id("tabla-escenarios")
+    filas = tabla.locator("tbody tr")
+    expect(filas).to_have_count(3)
+    check("tabla de escenarios: Internet y los dos del ejemplo, con sus cifras", filas.count() == 3 and "7" in filas.nth(0).inner_text() and "90,9" in filas.nth(0).inner_text(), filas.nth(0).inner_text())
+    puntos = J(f"JSON.stringify({S}.project.findings)")
+    tabla.get_by_role("radio", name="Puesto de usuario comprometido").check()
+    expect(rutas()).to_have_count(4)
+    check("al cambiar de escenario cambian las rutas y todas salen de él", all(x.startswith("Puesto de usuario comprometido") for x in [r.locator("span").nth(1).inner_text() for r in rutas().all()]), rutas().first.inner_text())
+    check("cambiar de escenario no toca los hallazgos", J(f"JSON.stringify({S}.project.findings)") == puntos)
+    page.get_by_role("button", name="Añadir escenario").click()
+    form = page.get_by_role("dialog", name="Nuevo escenario")
+    guardar = form.get_by_role("button", name="Guardar y ver sus rutas")
+    check("un escenario sin activos no se puede guardar", guardar.is_disabled())
+    form.get_by_label("Tipo").select_option("wifi")
+    form.get_by_role("checkbox", name=re.compile("Servidor de aplicaciones")).check()
+    guardar.click()
+    expect(filas).to_have_count(4)
+    check("el escenario nuevo queda activo y se guarda en el proyecto", J(f"{S}.project.scenarios.at(-1).kind") == "wifi" and J(f"{S}.project.activeScenario === {S}.project.scenarios.at(-1).id"))
+    tabla.get_by_role("button", name="Eliminar Red wifi").click()
+    expect(filas).to_have_count(3)
+    check("al borrar el escenario activo se vuelve a Internet", tabla.get_by_role("radio", name="Internet").is_checked() and rutas().count() == 7)
+
+    # Objetivos: a mano y por función de negocio de KAIROS
+    obj = page.get_by_test_id("objetivos")
+    check("por defecto, los objetivos son los de criticidad 5", obj.locator("li").count() == 2)
+    nav(page, "Ecosistema")
+    page.get_by_test_id("eco-importar").locator('input[type="file"]').set_input_files(str(ROOT / "shared" / "samples" / "ecosistema" / "kairos-bia-meridiano.json"))
+    page.get_by_test_id("eco-kairos").get_by_role("button", name="Aplicar criticidades").click()
+    esperar(page, f"!!{S}.project.kairos")
+    nav(page, "Rutas de ataque")
+    obj.get_by_role("button", name="Elegir objetivos").click()
+    ed = page.get_by_role("dialog", name="Objetivos del atacante")
+    funciones = ed.get_by_test_id("funciones-kairos").get_by_role("button")
+    check("con el BIA de KAIROS se puede elegir por función de negocio", funciones.count() >= 1, funciones.count())
+    while ed.get_by_role("checkbox", checked=True).count():
+        ed.get_by_role("checkbox", checked=True).first.uncheck()
+    ed.get_by_role("checkbox", name=re.compile("Entidad de certificación")).check()
+    ed.get_by_role("button", name="Guardar objetivos").click()
+    expect(obj.locator("li")).to_have_count(1)
+    check("elegir otro objetivo recalcula las rutas hacia él", "PKI-CA01" in obj.inner_text() and all("PKI-CA01" in x for x in rutas().all_inner_texts()) and rutas().count() > 0, obj.inner_text()[:120])
+    J(f"{S}.loadDemo()")
+
+    # Reglas de red: sin ellas nada cambia; al aplicarlas se descarta lo que el cortafuegos no permite
+    nav(page, "Alcance y activos")
+    red = page.get_by_test_id("reglas-red")
+    red.get_by_role("switch", name=re.compile("Aplicar las reglas")).click()
+    red.get_by_role("checkbox", name="De DMZ pública a Puestos de usuario").uncheck()
+    nav(page, "Rutas de ataque")
+    cortados = page.get_by_test_id("cortados-red")
+    expect(cortados).to_be_visible()
+    cortados.locator("summary").click()
+    check("quitar una regla corta sus movimientos y dice cuáles", rutas().count() < 7 and "Citrix NetScaler Gateway → Estaciones de trabajo" in cortados.inner_text(), f"{rutas().count()} rutas; {cortados.inner_text()[:160]}")
+    J(f"{S}.loadDemo()")
+
+    # Nmap desde un segmento: marca solo las reglas que demuestra
+    J(f"{S}.setNetwork({{enabled: false, rules: []}})")
+    nav(page, "Alcance y activos")
+    page.get_by_role("button", name="Importar Nmap XML").first.click()
+    modal = page.get_by_role("dialog", name=re.compile("Nmap"))
+    modal.locator('input[type="file"]').set_input_files(str(NMAP))
+    modal.get_by_role("button", name="Analizar escaneo").click()
+    expect(modal.get_by_text("Escaneo analizado con éxito")).to_be_visible()
+    modal.get_by_label("¿Desde dónde se lanzó?").select_option(label="Puestos de usuario · 10.10.50.0/24")
+    modal.get_by_role("button", name="Incorporar activos al programa CTEM").click()
+    reglas = J(f"{S}.project.network.rules")
+    puestos = J(f"{S}.project.ranges.find(r => r.label === 'Puestos de usuario').id")
+    check("un Nmap lanzado desde un segmento añade reglas que salen de él", len(reglas) >= 1 and all(r["from"] == puestos for r in reglas), reglas)
+
+    # Directorio activo: varios ficheros a la vez
+    J(f"{S}.reset()")
+    nav(page, "Alcance y activos")
+    page.get_by_role("button", name="Importar BloodHound").first.click()
+    bh = page.get_by_role("dialog").filter(has_text="BloodHound")
+    bh.locator('input[type="file"]').set_input_files([str(p) for p in sorted((ROOT / "shared" / "samples" / "sharphound").glob("*.json"))])
+    check("SharpHound: se eligen los seis ficheros a la vez", bh.get_by_role("list", name="Ficheros elegidos").locator("li").count() == 6)
+    bh.get_by_role("button", name="Analizar BloodHound").click()
+    bh.get_by_role("button", name="Incorporar al grafo de ataque").click()
+    esperar(page, f"{S}.project.assets.length > 0")
+    nav(page, "Rutas de ataque")
+    page.get_by_test_id("tabla-escenarios").get_by_role("radio").nth(1).check()
+    expect(rutas().first).to_be_visible()
+    tipos = set(J(f"{S}.project.assets.map(a => a.type)"))
+    check("usuarios y grupos son nodos y hay rutas hasta el controlador de dominio", {"identidad", "grupo", "controlador_dominio"} <= tipos and rutas().count() > 0, f"{tipos}, {rutas().count()} rutas")
+    n = J(f"[{S}.project.assets.length, {S}.project.findings.length, {S}.project.edges.length]")
+    nav(page, "Alcance y activos")
+    page.get_by_role("button", name="Importar BloodHound").first.click()
+    bh.locator('input[type="file"]').set_input_files([str(p) for p in sorted((ROOT / "shared" / "samples" / "sharphound").glob("*.json"))])
+    bh.get_by_role("button", name="Analizar BloodHound").click()
+    bh.get_by_role("button", name="Incorporar al grafo de ataque").click()
+    expect(bh).to_have_count(0)
+    n2 = J(f"[{S}.project.assets.length, {S}.project.findings.length, {S}.project.edges.length]")
+    check("importar la misma recogida dos veces no duplica nada", n == n2, f"{n} → {n2}")
+
+    # Corte mínimo frente al plan por pasos
+    J(f"{S}.loadDemo()")
+    nav(page, "¿Y si…?")
+    opt = page.get_by_test_id("plan-optimo")
+    check("el corte mínimo del ejemplo son 4 correcciones, las mismas que el plan por pasos", opt.get_by_test_id("optimo-n").inner_text() == "4" and "las mismas" in opt.get_by_test_id("optimo-voraz").inner_text(), opt.inner_text()[:200])
+    opt.get_by_role("button", name="Simular el mínimo").click()
+    check("simular el mínimo deja cero rutas", len(J(f"{S}.simFixed")) == 4 and re.search(r"\n0\n", page.get_by_test_id("sim-rutas").inner_text()) is not None, page.get_by_test_id("sim-rutas").inner_text())
+    J(f"{S}.setSimFixed([])")
+
+    # Vistas del grafo con una red grande
+    J(f"p => {S}.replaceProject(p)", red_grande(600))
+    nav(page, "Rutas de ataque")
+    expect(page.get_by_test_id("grafo-resumido")).to_be_visible()
+    nodos = page.locator("svg g.g-node").count()
+    check("lo esencial: 60 nodos como mucho y a tamaño legible", 0 < nodos <= 60 and page.locator("svg g.g-node text").first.evaluate("e => e.getBoundingClientRect().height") >= 11, nodos)
+    page.get_by_role("button", name="Completo", exact=True).click()
+    lienzo = page.get_by_test_id("grafo-canvas")
+    expect(lienzo).to_be_visible()
+    check("601 nodos se dibujan en un lienzo, sin elementos SVG por nodo", page.locator("svg g.g-node").count() == 0 and "601 nodos" in lienzo.get_attribute("aria-label"), lienzo.get_attribute("aria-label"))
+    page.wait_for_timeout(150)  # se pinta en el fotograma siguiente
+    pintados = lienzo.evaluate("c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n / (d.length / 4); }")
+    check("el lienzo pinta el grafo", pintados > 0.05, f"{pintados:.1%} de píxeles")
+    zoom = page.locator("[data-zoom]")
+    for _ in range(4):
+        page.get_by_role("button", name="Acercar").click()
+    mini = page.get_by_test_id("minimapa")
+    expect(mini).to_be_visible()
+    mini.scroll_into_view_if_needed()
+    marco = mini.locator("span")
+    antes = marco.bounding_box()["x"]
+    c = mini.bounding_box()
+    page.mouse.click(c["x"] + c["width"] - 20, c["y"] + c["height"] / 2)
+    page.wait_for_timeout(100)
+    check("el minimapa lleva la vista a donde se pulsa", marco.bounding_box()["x"] > antes + 10, f"{antes:.0f} → {marco.bounding_box()['x']:.0f}")
+    zoom.scroll_into_view_if_needed()
+    caja = zoom.bounding_box()
+    k = float(zoom.get_attribute("data-zoom"))
+    page.mouse.move(caja["x"] + 300, caja["y"] + 200)
+    page.keyboard.down("Control"); page.mouse.wheel(0, -200); page.keyboard.up("Control")
+    page.wait_for_timeout(100)
+    check("Ctrl + rueda acerca el grafo y no la página", float(zoom.get_attribute("data-zoom")) > k and J("window.visualViewport.scale") == 1)
+    page.get_by_role("button", name="Agrupado", exact=True).click()
+    grupo = page.get_by_role("button", name=re.compile("^Aplicaciones, grupo de"))
+    expect(grupo).to_be_visible()
+    juntos = page.locator("svg g.g-node").count()
+    check("agrupado: la red de 601 nodos cabe en menos de 20 cajas", juntos < 20, juntos)
+    grupo.press("Enter")
+    expect(page.get_by_role("button", name="Cerrar el grupo Aplicaciones")).to_be_visible()
+    check("al abrir un grupo con el teclado salen sus nodos", page.locator("svg g.g-node").count() > juntos)
+    page.get_by_role("button", name="Cerrar el grupo Aplicaciones").click()
+    page.get_by_role("button", name="Tabla", exact=True).click()
+    tn = page.get_by_test_id("grafo-tabla")
+    check("la tabla tiene todos los nodos", tn.locator("table").get_attribute("aria-rowcount") == "602", tn.locator("table").get_attribute("aria-rowcount"))
+    tn.get_by_role("searchbox").fill("srv-0003")
+    tn.get_by_role("button", name="srv-0003").click()
+    page.get_by_role("button", name="Completo", exact=True).click()
+    page.get_by_role("button", name="A 1 salto").click()
+    vecinos = page.locator("svg g.g-node").count()
+    check("«A 1 salto» deja solo el nodo y sus vecinos", 2 <= vecinos < 30, vecinos)
+    check("grafo de ataque: sin errores de consola ni peticiones", not problemas, "; ".join(problemas[:3]))
+    ctx.close()
+
+
 def main():
     tmp = OUT / "tmp"
     tmp.mkdir(exist_ok=True)
@@ -862,6 +1040,7 @@ def main():
         escritorio(b, tmp)
         guardado(b, tmp)
         datos_reales(b, tmp)
+        grafo_de_ataque(b, tmp)
         movil(b)
         b.close()
     fallos = [r for r in resultados if not r[1]]

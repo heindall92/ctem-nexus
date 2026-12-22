@@ -112,6 +112,11 @@ async function runSet({ width, height, theme, prefix, mobile }) {
     for (const b of await page.getByRole('button', { name: 'Ocultar aviso' }).all()) await b.click({ timeout: 1000 }).catch(() => {});  // bajo un diálogo no se pueden pulsar
     for (const b of await page.getByRole('button', { name: 'Cerrar aviso' }).all()) await b.click({ timeout: 1000 }).catch(() => {});  // bajo un diálogo no se pueden pulsar
     if (target === 'proteccion') await page.getByTestId('proteccion').evaluate((el) => { el.style.scrollMarginTop = '88px'; el.scrollIntoView({ block: 'start' }); });
+    else if (target === 'Rutas de ataque') {
+      // Escenarios y grafo a la vez; en el móvil no caben los dos: el grafo.
+      const zona = mobile ? page.locator('section', { has: page.locator('[data-zoom]') }).last() : page.getByTestId('escenarios');
+      await zona.evaluate((el) => { document.getElementById('contenido').scrollTop += el.getBoundingClientRect().top - 90; });
+    }
     else if (target !== 'bloqueo') await page.locator('#contenido').evaluate((el) => el.scrollTo(0, 0));
     await page.waitForTimeout(350);
     const name = prefix ? `${prefix}-${file}` : file;

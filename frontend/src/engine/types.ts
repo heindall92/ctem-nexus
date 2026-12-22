@@ -9,7 +9,10 @@ export type AssetType =
   | 'pki'
   | 'perimetro'
   | 'nube'
-  | 'identidad';
+  | 'identidad'
+  | 'grupo'
+  | 'cuenta_servicio'
+  | 'plantilla';
 
 export interface Asset {
   id: string;
@@ -20,6 +23,26 @@ export interface Asset {
   criticality: 1 | 2 | 3 | 4 | 5;
   internetExposed: boolean;
   tags: string[];
+  /** Objetivo del atacante elegido a mano. Sin valor, lo son los activos de criticidad 5. */
+  crown?: boolean | null;
+}
+
+/** De dónde parte el atacante en un escenario de brecha asumida. */
+export type ScenarioKind = 'puesto' | 'identidad' | 'proveedor' | 'vpn' | 'wifi' | 'interno';
+export interface Scenario {
+  id: string;
+  name: string;
+  kind: ScenarioKind;
+  /** Activos que el atacante ya controla al empezar. */
+  assets: string[];
+}
+
+/** Segmentos de red y qué segmentos llegan a cuáles. Sin activar, todo se ve con todo. */
+export interface Network {
+  enabled: boolean;
+  segments: Array<{ id: string; cidr: string }>;
+  /** Tráfico permitido de un segmento a otro. Dentro del mismo segmento siempre lo está. */
+  rules: Array<{ from: string; to: string }>;
 }
 
 export interface NetworkRange {
@@ -90,6 +113,8 @@ export interface ManualEdge {
   from: string;
   to: string;
   technique: string;
+  /** Relación segura (una pertenencia a grupo, por ejemplo): darla no puede fallar. */
+  certain?: boolean;
 }
 
 export type ProfileId = 'defecto' | 'ot' | 'banca';
@@ -105,6 +130,10 @@ export interface EngineInput {
   profile?: ProfileId;
   /** Política de plazos (por defecto, «estandar»). */
   slaPolicy?: SlaPolicy;
+  /** Escenario de brecha asumida. Sin él, el atacante parte de Internet. */
+  scenario?: Scenario | null;
+  /** Segmentos y reglas de red. */
+  network?: Network | null;
 }
 
 export type Band = 'critica' | 'alta' | 'media' | 'baja';
@@ -131,7 +160,7 @@ export interface ScoredFinding {
 export interface GraphNode {
   id: string;
   label: string;
-  type: AssetType | 'internet';
+  type: AssetType | 'internet' | 'origen';
   criticality: number;
   entry: boolean;
   crown: boolean;
@@ -144,6 +173,8 @@ export interface GraphEdge {
   techniques: string[];
   findingIds: string[];
   manual: boolean;
+  /** Probabilidad estimada de dar el paso (1 = seguro). */
+  probability: number;
 }
 
 export interface ChokePoint {
@@ -152,19 +183,49 @@ export interface ChokePoint {
   label: string;
   paths: number;
   share: number; // 0–1
+  /** Objetivos que quedan aislados si se corta: todas sus rutas pasan por aquí. */
+  isolates: string[];
 }
 
 export interface AttackPath {
   nodes: string[];
   target: string;
   length: number;
+  /** Producto de las probabilidades de sus aristas. */
+  probability: number;
+}
+
+/** todas: rutas simples. mas_cortas: solo las de menos saltos (hay demasiados ciclos para contarlas todas). */
+export type CountMode = 'todas' | 'mas_cortas';
+
+/** Un objetivo visto desde el origen del escenario. */
+export interface GraphTarget {
+  id: string;
+  label: string;
+  paths: number;
+  /** Saltos mínimos (null si no hay ruta). */
+  hops: number | null;
+  /** Probabilidad de la mejor ruta. */
+  probability: number;
+  /** Nodos y aristas por los que pasan todas sus rutas, del origen al objetivo. */
+  mustPass: string[];
 }
 
 export interface GraphAnalysis {
   nodes: GraphNode[];
   edges: GraphEdge[];
+  /** Las rutas más probables (hasta MAX_PATHS). */
   paths: AttackPath[];
+  /** Hay más rutas que las listadas. */
   truncated: boolean;
+  /** Número total de rutas y qué se ha contado. */
+  total: number;
+  countMode: CountMode;
+  targets: GraphTarget[];
+  /** Nodos que participan en alguna ruta. */
+  onPath: string[];
+  /** Movimientos descartados porque la red no los permite (origen->destino). */
+  blockedByNetwork: string[];
   chokePoints: ChokePoint[];
   nodePathCount: Record<string, number>;
   edgePathCount: Record<string, number>;

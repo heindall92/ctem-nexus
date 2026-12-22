@@ -17,7 +17,7 @@ RUTAS = [(m.upper(), ruta) for ruta, ms in app.openapi()["paths"].items() for m 
 
 
 def test_hay_puntos_de_entrada_que_comprobar():
-    assert len(RUTAS) == 11
+    assert len(RUTAS) == 12
 
 
 @pytest.mark.parametrize("metodo,ruta", RUTAS + [("GET", "/docs"), ("GET", "/openapi.json"), ("GET", "/no-existe")])

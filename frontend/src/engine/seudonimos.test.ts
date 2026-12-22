@@ -1,3 +1,4 @@
+import { entradaDe } from './escenarios';
 import { describe, expect, it } from 'vitest';
 import { demoProject } from '../store/store';
 import { prioritize } from './engine';
@@ -45,7 +46,7 @@ describe('copia para compartir', () => {
   it('el análisis es idéntico: mismas puntuaciones y mismas rutas', async () => {
     const p = demoProject();
     const { project } = await seudonimizar(p);
-    const a = prioritize(p), b = prioritize(project);
+    const a = prioritize(entradaDe(p)), b = prioritize(entradaDe(project));
     expect(b.summary).toEqual(a.summary);
     expect(b.scored.map((x) => x.score)).toEqual(a.scored.map((x) => x.score));
   });
@@ -53,7 +54,7 @@ describe('copia para compartir', () => {
   it('ni el proyecto de ejemplo ni su informe dejan escapar un activo o una IP', async () => {
     const p = demoProject();
     const { project } = await seudonimizar(p);
-    const t = JSON.stringify(project) + reportMarkdown(project, project.findings, project.assets, prioritize(project));
+    const t = JSON.stringify(project) + reportMarkdown(project, project.findings, project.assets, prioritize(entradaDe(project)));
     for (const a of p.assets) { expect(t).not.toContain(a.name); if (a.ip) expect(t).not.toContain(`${a.ip}"`); }
     for (const r of p.ranges) expect(t).not.toContain(r.cidr);
   });

@@ -4,7 +4,9 @@ import { useMemo, useState } from 'react';
 import { CycleArt } from '../components/CycleArt';
 import { ExposureLanes } from '../components/ExposureLanes';
 import { NmapUploader } from '../components/NmapUploader';
-import { rutasRotasPorSolo } from '../engine/impact';
+import { isCrown } from '../engine/engine';
+import { escenarioActivo } from '../engine/escenarios';
+import { rutasRotasPor } from '../engine/impact';
 import { EXPIRY_WARNING_DAYS, expiringSoon, isoDay } from '../engine/exceptions';
 import { slaInfo } from '../engine/sla';
 import type { Band, Finding } from '../engine/types';
@@ -13,7 +15,7 @@ import { Modal, TopBar } from '../components/Shell';
 import { BandBadge, DemoBadge, PageHeader, Reveal, SPRING } from '../components/ui';
 import { screen, useL } from '../i18n';
 import { UMBRAL_WORKER, useResult } from '../lib/analysis';
-import { BAND_COLOR, BAND_FILL, n1 } from '../lib/format';
+import { BAND_COLOR, BAND_FILL, cuenta, n1 } from '../lib/format';
 import { useStore, type View } from '../store/store';
 
 type StageState = 'hecho' | 'en_curso' | 'pendiente';
@@ -36,7 +38,8 @@ export function Dashboard() {
   // Todo lo que recorre los hallazgos, memorizado: con 50.000 el panel se pintaba en 700 ms.
   const fById = useMemo(() => new Map(findings.map((f) => [f.id, f])), [findings]);
   const aById = useMemo(() => new Map(assets.map((a) => [a.id, a])), [assets]);
-  const crown = useMemo(() => assets.filter((a) => a.criticality === 5).length, [assets]);
+  const escenario = useStore((s) => escenarioActivo(s.project)?.name);
+  const crown = useMemo(() => assets.filter(isCrown).length, [assets]);
   const expiring = useMemo(() => expiringSoon(findings, isoDay(new Date())), [findings]);
   const overdue = useMemo(() => result.scored.filter((x) => {
     const f = fById.get(x.id);
@@ -59,11 +62,10 @@ export function Dashboard() {
     }
     const mitigados = findings.reduce((n, f) => n + (f.status === 'mitigado' ? 1 : 0), 0);
     // Tres acciones para hoy: lo que más rutas rompe; a igualdad, KEV y puntuación. Sin ordenar los 30.000 abiertos.
-    const rotasPor = rutasRotasPorSolo(result.graph);
     const mejores: Array<{ x: (typeof abiertos)[number]; f: Finding; broken: number }> = [];
     const antes = (a: (typeof mejores)[number], b: (typeof mejores)[number]) => b.broken - a.broken || Number(b.f.kev) - Number(a.f.kev) || b.x.score - a.x.score;
     for (const x of abiertos) {
-      const c = { x, f: fById.get(x.id)!, broken: rotasPor.get(x.id) ?? 0 };
+      const c = { x, f: fById.get(x.id)!, broken: rutasRotasPor(result.graph, x.id) };
       if (mejores.length < 3) { mejores.push(c); mejores.sort(antes); continue; }
       if (antes(c, mejores[2]) < 0) { mejores[2] = c; mejores.sort(antes); }
     }
@@ -136,7 +138,7 @@ export function Dashboard() {
           eyebrow={`${L('Panel', 'Board')} · ${project.name}`}
           title={c.panelTitle}
           badge={project.demo ? <DemoBadge /> : undefined}
-          lead={L('Dónde estás expuesto, qué rutas llevan a tus activos críticos y qué corregir primero.', 'Where you are exposed, which paths lead to your critical assets and what to fix first.')}
+          lead={L('Dónde estás expuesto, qué rutas llevan a tus activos más valiosos y qué corregir primero.', 'Where you are exposed, which paths lead to your most valuable assets and what to fix first.')}
           actions={<>
             <button type="button" className="btn" onClick={() => setView('rutas')}><Route />{c.paths}</button>
             <button type="button" className="btn btn-primary" onClick={() => setView('movilizacion')}><ListChecks />{L('Plan de remediación', 'Remediation plan')}</button>
@@ -188,7 +190,7 @@ export function Dashboard() {
             <Reveal as="section" delay={0.12} className="panel flex-1 overflow-hidden">
               <div className="px-5 pb-1 pt-4">
                 <h2 className="title-md">{L('Tres acciones para hoy', 'Three actions for today')}</h2>
-                <p className="mt-0.5 text-xs text-ink-3">{L('Las correcciones que más rutas hacia los activos críticos rompen.', 'The fixes that break the most paths to the critical assets.')}</p>
+                <p className="mt-0.5 text-xs text-ink-3">{L('Las correcciones que más rutas hacia los objetivos rompen.', 'The fixes that break the most paths to the targets.')}</p>
               </div>
               <ol className="divide-hair" data-testid="acciones-hoy">
                 {today.map(({ x, f, broken }, i) => (
@@ -199,7 +201,7 @@ export function Dashboard() {
                         <span className="block truncate font-medium">{f.title}</span>
                         <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-3">
                           {broken > 0
-                            ? <span className="chip" style={{ color: 'var(--color-accent)' }}><Scissors />{L(`Rompe ${broken} de ${result.graph.paths.length} rutas`, `Breaks ${broken} of ${result.graph.paths.length} paths`)}</span>
+                            ? <span className="chip" style={{ color: 'var(--color-accent)' }}><Scissors />{L(`Rompe ${cuenta(broken)} de ${cuenta(s.attackPaths)} rutas`, `Breaks ${cuenta(broken)} of ${cuenta(s.attackPaths)} paths`)}</span>
                             : <span className="chip">{L('Sin ruta: por puntuación', 'No path: by score')}</span>}
                           {f.kev && <span className="chip" style={{ color: 'var(--color-critica)' }}>KEV</span>}
                           <span className="truncate">{aById.get(f.assetId)?.name ?? f.assetId}</span>
@@ -219,7 +221,7 @@ export function Dashboard() {
           <Kpi label={c.openFindings} value={s.openFindings} note={overdue ? c.overdueNote(overdue) : c.registered(findings.length)} tone={overdue ? 'var(--color-critica)' : undefined} />
           <Kpi label={c.kev} value={s.kevOpen} note={c.kevNote} tone={s.kevOpen ? 'var(--color-critica)' : undefined} />
           <Kpi label={c.assetsAtRisk} value={s.assetsAtRisk} note={c.ofAssets(assets.length)} />
-          <Kpi label={c.paths} value={s.attackPaths} note={c.pathsNote} />
+          <Kpi label={c.paths} value={s.attackPaths} note={c.pathsNote(escenario)} />
           <Kpi label={c.chokes} value={s.chokePoints} note={c.chokesNote} tone={s.chokePoints ? 'var(--color-alta)' : undefined} />
           <Kpi label={c.mttr} value={s.mttrDays === null ? '—' : n1(s.mttrDays)} unit={s.mttrDays === null ? undefined : c.days} note={c.mttrNote} />
         </Reveal>

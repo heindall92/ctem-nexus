@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from app.main import app
 
 from .conftest import cliente
@@ -182,3 +184,26 @@ def test_bloodhound_con_basura_no_rompe_la_api():
     assert "DC01.CORP.LOCAL" in [a["name"] for a in r.json()["assets"]]
     for vacio in ({"data": [None]}, {"data": "x"}, {"data": {"a": 1}}):
         assert client.post("/api/v1/discovery/import-bloodhound", json=vacio).status_code == 400
+
+
+def test_corte_minimo_y_brecha_asumida(golden):
+    """Desde Internet y desde un puesto comprometido: el corte aísla los objetivos y es el mínimo."""
+    entrada = golden["input"]
+    r = client.post("/api/v1/validation/min-cut", json=entrada)
+    assert r.status_code == 200, r.text
+    corte = r.json()
+    assert sorted(corte["isolated"]) == ["a06", "a08"] and corte["blocked"] == [] and 0 < corte["scenarioIndex"] <= 100
+    quedan = [f for f in entrada["findings"] if f["id"] not in corte["ids"]]
+    assert client.post("/api/v1/validation/attack-paths", json={**entrada, "findings": quedan}).json()["total"] == 0
+    puesto = {**entrada, "scenario": {"id": "p", "name": "Puesto comprometido", "kind": "puesto", "assets": ["a05"]}}
+    rutas = client.post("/api/v1/validation/attack-paths", json=puesto).json()
+    assert rutas["total"] > 0 and all(p["nodes"][:2] == ["internet", "a05"] for p in rutas["paths"])
+
+
+def test_bloodhound_varios_ficheros_a_la_vez():
+    carpeta = Path(__file__).resolve().parents[2] / "shared" / "samples" / "sharphound"
+    ficheros = [("file", (f.name, f.read_bytes(), "application/json")) for f in sorted(carpeta.glob("*.json"))]
+    r = client.post("/api/v1/discovery/bloodhound/upload", files=ficheros)
+    assert r.status_code == 200, r.text
+    assert {a["type"] for a in r.json()["assets"]} >= {"grupo", "cuenta_servicio", "plantilla"}
+    assert r.json()["summary"]["assumed"] is False

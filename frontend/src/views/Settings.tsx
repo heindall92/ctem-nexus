@@ -13,7 +13,7 @@ import type { EngineResult, ProfileId } from '../engine/types';
 import { n1, plural } from '../lib/format';
 import { Modal, TopBar } from '../components/Shell';
 import { Field, PageHeader, ScoreBar, SectionTitle, Segmented, Toggle } from '../components/ui';
-import { calcularEnSegundoPlano, pingApi, UMBRAL_WORKER } from '../lib/analysis';
+import { calcularEnSegundoPlano, pingApi, UMBRAL_WORKER, useEntrada } from '../lib/analysis';
 import { ponerTokenApi, tokenApi, urlDeApiValida } from '../lib/api';
 import { espacio } from '../lib/persistencia';
 import { chrome, screen, useL } from '../i18n';
@@ -55,7 +55,8 @@ export function Settings() {
   const FACTOR: Record<keyof Weights, string> = { severidad: L('Severidad', 'Severity'), explotabilidad: L('Explotabilidad', 'Exploitability'), criticidad: L('Criticidad', 'Criticality'), exposicion: L('Exposición', 'Exposure'), proximidad: L('Proximidad', 'Proximity') };
   // Comparar perfiles es calcular el motor tres veces: con proyectos grandes, en el Worker (y mientras, «calculando»).
   const grande = project.findings.length > UMBRAL_WORKER;
-  const entradas = useMemo(() => PROFILE_IDS.map((p) => ({ assets: project.assets, findings: project.findings, edges: project.edges, profile: p, slaPolicy: project.slaPolicy })), [project.assets, project.findings, project.edges, project.slaPolicy]);
+  const base = useEntrada();
+  const entradas = useMemo(() => PROFILE_IDS.map((p) => ({ ...base, profile: p })), [base]);
   const deUna = useMemo(() => {
     if (grande || !project.findings.length) return null;
     return Object.fromEntries(entradas.map((e) => [e.profile, prioritize(e)])) as Record<ProfileId, EngineResult>;

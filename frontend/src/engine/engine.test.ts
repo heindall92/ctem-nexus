@@ -1,3 +1,4 @@
+import { entradaDe } from './escenarios';
 import { describe, expect, it } from 'vitest';
 import { DEMO_ASSETS, DEMO_EDGES, DEMO_FINDINGS } from '../data/demo';
 import { BAND_THRESHOLDS, WEIGHTS } from './constants';
@@ -126,7 +127,7 @@ describe('importación y exportación', () => {
     const p = { format: 'ctem-nexus', version: 1, name: 'Demo', demo: true, assets: DEMO_ASSETS, ranges: [], findings: DEMO_FINDINGS, edges: DEMO_EDGES };
     const back = parseProject(JSON.stringify(p))!;
     expect(back.assets).toEqual(DEMO_ASSETS);
-    expect(prioritize(back).scored).toEqual(prioritize(demo).scored);
+    expect(prioritize(entradaDe(back)).scored).toEqual(prioritize(demo).scored);
     expect(parseProject('{"format":"otro"}')).toBeNull();
   });
   it('el informe Markdown avisa de los datos de ejemplo', () => {

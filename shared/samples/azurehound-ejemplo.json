@@ -1,0 +1,177 @@
+{
+ "_aviso": "Exportación FICTICIA para probar CTEM-Nexus. Dominio, SID y cuentas inventados.",
+ "data": [
+  {
+   "kind": "AZTenant",
+   "data": {
+    "id": "/tenants/00000000-0000-4000-8000-000000000001",
+    "displayName": "Ejemplo Ficticio",
+    "defaultDomain": "ejemplo-ficticio.test",
+    "tenantId": "00000000-0000-4000-8000-000000000001"
+   }
+  },
+  {
+   "kind": "AZUser",
+   "data": {
+    "id": "00000000-0000-4000-8000-000000000011",
+    "displayName": "LAURA SOPORTE",
+    "userPrincipalName": "laura.soporte@ejemplo-ficticio.test",
+    "onPremisesSecurityIdentifier": "S-1-5-21-1111111111-2222222222-3333333333-1102",
+    "tenantId": "00000000-0000-4000-8000-000000000001"
+   }
+  },
+  {
+   "kind": "AZUser",
+   "data": {
+    "id": "00000000-0000-4000-8000-000000000012",
+    "displayName": "ADMIN NUBE",
+    "userPrincipalName": "admin.nube@ejemplo-ficticio.test",
+    "tenantId": "00000000-0000-4000-8000-000000000001"
+   }
+  },
+  {
+   "kind": "AZGroup",
+   "data": {
+    "id": "00000000-0000-4000-8000-000000000021",
+    "displayName": "OPERADORES DE APLICACIONES",
+    "tenantId": "00000000-0000-4000-8000-000000000001"
+   }
+  },
+  {
+   "kind": "AZApp",
+   "data": {
+    "id": "00000000-0000-4000-8000-000000000031",
+    "appId": "00000000-0000-4000-8000-000000000032",
+    "displayName": "INTEGRADOR DE FACTURAS",
+    "tenantId": "00000000-0000-4000-8000-000000000001"
+   }
+  },
+  {
+   "kind": "AZServicePrincipal",
+   "data": {
+    "id": "00000000-0000-4000-8000-000000000033",
+    "appId": "00000000-0000-4000-8000-000000000032",
+    "displayName": "INTEGRADOR DE FACTURAS",
+    "tenantId": "00000000-0000-4000-8000-000000000001"
+   }
+  },
+  {
+   "kind": "AZRole",
+   "data": {
+    "id": "62E90394-69F5-4237-9190-012177145E10",
+    "templateId": "62E90394-69F5-4237-9190-012177145E10",
+    "displayName": "GLOBAL ADMINISTRATOR",
+    "tenantId": "00000000-0000-4000-8000-000000000001"
+   }
+  },
+  {
+   "kind": "AZRole",
+   "data": {
+    "id": "9B895D92-2CD3-44C7-9D02-A6AC2D5EA5C3",
+    "templateId": "9B895D92-2CD3-44C7-9D02-A6AC2D5EA5C3",
+    "displayName": "APPLICATION ADMINISTRATOR",
+    "tenantId": "00000000-0000-4000-8000-000000000001"
+   }
+  },
+  {
+   "kind": "AZVM",
+   "data": {
+    "id": "/SUBSCRIPTIONS/EJEMPLO/VM-INFORMES",
+    "name": "VM-INFORMES",
+    "identity": {
+     "type": "SystemAssigned",
+     "principalId": "00000000-0000-4000-8000-000000000033"
+    },
+    "tenantId": "00000000-0000-4000-8000-000000000001"
+   }
+  },
+  {
+   "kind": "AZGroupMember",
+   "data": {
+    "groupId": "00000000-0000-4000-8000-000000000021",
+    "members": [
+     {
+      "groupId": "00000000-0000-4000-8000-000000000021",
+      "member": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "@odata.type": "#microsoft.graph.user"
+      }
+     }
+    ],
+    "tenantId": "00000000-0000-4000-8000-000000000001"
+   }
+  },
+  {
+   "kind": "AZAppOwner",
+   "data": {
+    "appId": "00000000-0000-4000-8000-000000000032",
+    "owners": [
+     {
+      "appId": "00000000-0000-4000-8000-000000000032",
+      "owner": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "@odata.type": "#microsoft.graph.user"
+      }
+     }
+    ],
+    "tenantId": "00000000-0000-4000-8000-000000000001"
+   }
+  },
+  {
+   "kind": "AZRoleAssignment",
+   "data": {
+    "roleDefinitionId": "62E90394-69F5-4237-9190-012177145E10",
+    "roleAssignments": [
+     {
+      "roleDefinitionId": "62E90394-69F5-4237-9190-012177145E10",
+      "principalId": "00000000-0000-4000-8000-000000000012",
+      "directoryScopeId": "/"
+     },
+     {
+      "roleDefinitionId": "62E90394-69F5-4237-9190-012177145E10",
+      "principalId": "00000000-0000-4000-8000-000000000033",
+      "directoryScopeId": "/"
+     }
+    ],
+    "tenantId": "00000000-0000-4000-8000-000000000001"
+   }
+  },
+  {
+   "kind": "AZRoleAssignment",
+   "data": {
+    "roleDefinitionId": "9B895D92-2CD3-44C7-9D02-A6AC2D5EA5C3",
+    "roleAssignments": [
+     {
+      "roleDefinitionId": "9B895D92-2CD3-44C7-9D02-A6AC2D5EA5C3",
+      "principalId": "00000000-0000-4000-8000-000000000021",
+      "directoryScopeId": "/"
+     }
+    ],
+    "tenantId": "00000000-0000-4000-8000-000000000001"
+   }
+  },
+  {
+   "kind": "AZVMRoleAssignment",
+   "data": {
+    "objectId": "/SUBSCRIPTIONS/EJEMPLO/VM-INFORMES",
+    "assignees": [
+     {
+      "objectId": "/SUBSCRIPTIONS/EJEMPLO/VM-INFORMES",
+      "roleDefinitionId": "b24988ac-6180-42a0-ab88-20f7382dd24c",
+      "assignee": {
+       "properties": {
+        "principalId": "00000000-0000-4000-8000-000000000011"
+       }
+      }
+     }
+    ],
+    "tenantId": "00000000-0000-4000-8000-000000000001"
+   }
+  }
+ ],
+ "meta": {
+  "type": "azure",
+  "version": 5,
+  "count": 14
+ }
+}

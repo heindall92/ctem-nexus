@@ -14,14 +14,18 @@ ficticios y encajan con el caso de demostración, *Industrias Meridiano*. Con tu
 ## 1. Alcance: qué entra y qué es crítico (1 minuto)
 
 Pulsa **Cargar datos de demo** para tener un escenario completo y entra en **Alcance y activos**. Allí están los rangos
-en alcance y los activos con su criticidad de negocio (1 a 5). Los **activos críticos** son los de criticidad 5: el
-controlador de dominio y el ERP.
+en alcance y los activos con su criticidad de negocio (1 a 5). Los de criticidad 5, el
+controlador de dominio y el ERP, son los **objetivos del atacante** mientras no elijas otros.
 
 Importa tu escaneo con **Importar Nmap XML**:
 
 ```bash
 nmap -sV -sC -oX escaneo.xml 10.10.0.0/16
 ```
+
+Si dices **desde qué segmento lo lanzaste**, sus puertos abiertos rellenan solos la tabla **Qué segmentos se ven entre
+sí**. Al activarla, el grafo descarta los movimientos que tu cortafuegos no permite. Ya sale rellena en la demo, pero
+apagada.
 
 CTEM-Nexus lo analiza en el navegador (sin DTD ni entidades: un XML malicioso se rechaza), detecta los servicios
 expuestos y propone los activos nuevos.
@@ -72,8 +76,14 @@ las técnicas ATT&CK, los **controles afectados** (ENS, ISO/IEC 27001, NIS2, NIS
 
 ## 5. Rutas de ataque: dónde cortar (1 minuto)
 
-**Rutas de ataque** dibuja los caminos desde Internet hasta los activos críticos y marca los **puntos de
+**Rutas de ataque** dibuja los caminos hasta los objetivos, de más a menos probable, y marca los **puntos de
 estrangulamiento**: los nodos por los que pasan muchas rutas. Corregir ahí rompe más caminos con menos esfuerzo.
+
+**Cambia el punto de partida.** Arriba, elige *Puesto de usuario comprometido* o añade el tuyo: una cuenta robada, la
+VPN, un proveedor. El perímetro puede estar perfecto y el índice desde dentro seguir siendo alto.
+
+**Elige qué hay que proteger.** *Elegir objetivos* marca activos sueltos o, con el BIA de KAIROS, funciones de negocio
+enteras. Cada objetivo dice si tiene un **paso obligado**: si lo cortas, queda aislado.
 
 ![Grafo de ataque con las rutas hacia el controlador de dominio y los puntos de estrangulamiento](guia/07-rutas.png)
 
@@ -87,7 +97,11 @@ En **¿Y si…?** pulsa **Simular el plan**. La app propone el orden de correcci
 junta los que solo cortan su arista a la vez), y enseña el antes y el después del índice, los críticos y las rutas.
 Nada cambia en el proyecto hasta que tú lo decidas.
 
-![Simulación del plan: el índice baja y las rutas hacia los activos críticos llegan a cero](guia/08-simulacion.png)
+Debajo, **El mínimo para aislar los objetivos** da el menor número de correcciones que cierra el paso del todo. Es el
+óptimo, no una aproximación, y dice cuántas de más necesita el plan por pasos. Aquí queda una ruta que ningún parche
+quita: el BIA ha subido a criticidad 5 el portal web, que está en Internet por definición.
+
+![Simulación del plan: el índice baja y las rutas hacia los objetivos pasan de diez a una](guia/08-simulacion.png)
 
 ## 7. Movilización: plazos, tickets e informe (2 minutos)
 

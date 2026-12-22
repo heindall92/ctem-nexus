@@ -1,4 +1,5 @@
 /* Parser de reportes XML de Nmap (-oX) para el navegador y el motor TS sin dependencias externas. */
+import { huella } from './huella';
 import type { Asset, AssetType, Finding, NetworkRange } from './types';
 
 const CVE_RE = /CVE-\d{4}-\d{4,7}/gi;
@@ -177,12 +178,12 @@ export function parseNmapXml(xmlText: string): NmapParseResult {
       // Generación de hallazgos
       for (const cve of Array.from(detectedCves).sort()) {
         findings.push({
-          id: `F-NMAP-${String(findings.length + 1).padStart(3, '0')}`,
+          id: `F-NMAP-${huella(`${ip}|${cve}`)}`,
           title: `Vulnerabilidad ${cve} en ${hostname}`,
           kind: 'cve',
           cve,
           cvss: 7.5,
-          epss: 0.5,
+          epss: null,
           kev: false,
           exploitPublic: true,
           assetId,
@@ -195,7 +196,7 @@ export function parseNmapXml(xmlText: string): NmapParseResult {
 
       if (portNumbers.includes(23)) {
         findings.push({
-          id: `F-NMAP-TELNET-${String(findings.length + 1).padStart(3, '0')}`,
+          id: `F-NMAP-TELNET-${huella(ip)}`,
           title: `Servicio Telnet sin cifrar en ${hostname}`,
           kind: 'configuracion',
           cve: null,
@@ -213,7 +214,7 @@ export function parseNmapXml(xmlText: string): NmapParseResult {
 
       if (portNumbers.includes(445) && !isDc) {
         findings.push({
-          id: `F-NMAP-SMB-${String(findings.length + 1).padStart(3, '0')}`,
+          id: `F-NMAP-SMB-${huella(ip)}`,
           title: `Puerto SMB expuesto en ${hostname}`,
           kind: 'configuracion',
           cve: null,
@@ -319,12 +320,12 @@ export function parseNmapXml(xmlText: string): NmapParseResult {
 
       for (const cve of Array.from(detectedCves).sort()) {
         findings.push({
-          id: `F-NMAP-${String(findings.length + 1).padStart(3, '0')}`,
+          id: `F-NMAP-${huella(`${ip}|${cve}`)}`,
           title: `Vulnerabilidad ${cve} en ${hostname}`,
           kind: 'cve',
           cve,
           cvss: 7.5,
-          epss: 0.5,
+          epss: null,
           kev: false,
           exploitPublic: true,
           assetId,
@@ -337,7 +338,7 @@ export function parseNmapXml(xmlText: string): NmapParseResult {
 
       if (portNumbers.includes(23)) {
         findings.push({
-          id: `F-NMAP-TELNET-${String(findings.length + 1).padStart(3, '0')}`,
+          id: `F-NMAP-TELNET-${huella(ip)}`,
           title: `Servicio Telnet sin cifrar en ${hostname}`,
           kind: 'configuracion',
           cve: null,
@@ -355,8 +356,8 @@ export function parseNmapXml(xmlText: string): NmapParseResult {
     }
   }
 
-  const ranges: NetworkRange[] = Array.from(subnets).sort().map((cidr, idx) => ({
-    id: `r-nmap-${idx + 1}`,
+  const ranges: NetworkRange[] = Array.from(subnets).sort().map((cidr) => ({
+    id: `r-nmap-${huella(cidr)}`,
     cidr,
     label: `Subred descubierta ${cidr}`,
     inScope: true,

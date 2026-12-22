@@ -1,4 +1,5 @@
 import type { AssetType, Band, FindingKind, FindingStatus } from '../engine/types';
+import { MAX_CONTABLE } from '../engine/constants';
 
 export type Lang = 'es' | 'en';
 
@@ -27,11 +28,11 @@ const KIND: Record<Lang, Record<FindingKind, string>> = {
 const ASSET_TYPE: Record<Lang, Record<AssetType, string>> = {
   es: {
     servidor: 'Servidor', estacion: 'Estaciones', aplicacion_web: 'Aplicación web', base_datos: 'Base de datos',
-    controlador_dominio: 'Controlador de dominio', pki: 'PKI / ADCS', perimetro: 'Perímetro', nube: 'Nube', identidad: 'Identidad',
+    controlador_dominio: 'Controlador de dominio', pki: 'PKI / ADCS', perimetro: 'Perímetro', nube: 'Nube', identidad: 'Identidad', grupo: 'Grupo', cuenta_servicio: 'Cuenta de servicio', plantilla: 'Plantilla de certificado',
   },
   en: {
     servidor: 'Server', estacion: 'Workstations', aplicacion_web: 'Web application', base_datos: 'Database',
-    controlador_dominio: 'Domain controller', pki: 'PKI / ADCS', perimetro: 'Perimeter', nube: 'Cloud', identidad: 'Identity',
+    controlador_dominio: 'Domain controller', pki: 'PKI / ADCS', perimetro: 'Perimeter', nube: 'Cloud', identidad: 'Identity', grupo: 'Group', cuenta_servicio: 'Service account', plantilla: 'Certificate template',
   },
 };
 export const statusLabel = (s: FindingStatus) => STATUS[LANG][s];
@@ -75,3 +76,6 @@ export function wrapLabel(label: string, max: number): [string, string] {
   const rest = words.join(' ');
   return [first, rest.length > max ? `${rest.slice(0, max - 1)}…` : rest];
 }
+/** Recuento de rutas: entero hasta el millón y abreviado después («12 M»); «>» si llega al tope de lo que se cuenta. */
+export const cuenta = (n: number) => (n < 1_000_000 ? n.toLocaleString(locale())
+  : `${n >= MAX_CONTABLE ? '>\u00a0' : ''}${n.toLocaleString(locale(), { notation: 'compact', maximumFractionDigits: 1 })}`);

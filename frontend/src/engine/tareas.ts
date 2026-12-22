@@ -5,10 +5,12 @@
  * la página. Solo vuelve el resultado ya saneado. */
 import { prioritize } from './engine';
 import { simulate } from './simulate';
+import { parseBloodHound, type BloodHoundParseResult } from './bloodhound';
+import { resumirEscenario, type ResumenEscenario } from './escenarios';
 import { parseProject, type Project } from './io';
 import { gunzipText, parseEpss, parseKev, type EpssCatalog, type KevCatalog } from './intel';
 import { detectFormat, parseScan, resumenEscaneo, UMBRAL_RESUMEN, type DetectedFormat, type ResumenEscaneo, type ScanParse } from './scanners';
-import type { Asset, EngineInput, EngineResult, Finding, ManualEdge, ProfileId, SlaPolicy } from './types';
+import type { Asset, EngineInput, EngineResult, Finding, ManualEdge, Network, ProfileId, Scenario, SlaPolicy } from './types';
 import { alAvanzar } from './xml';
 
 /** Máximo de un fichero importado. Antes eran 10 MB (proyectos) y 60 MB (escáneres). */
@@ -21,9 +23,11 @@ export type Peticion =
   | { id: number; tipo: 'base'; parte: 'trozo'; findings: Finding[] }
   | { id: number; tipo: 'base'; parte: 'fin'; assets: Asset[]; edges: ManualEdge[] }
   | { id: number; tipo: 'parche'; longitud: number; cambios: [number, Finding][]; assets?: Asset[]; edges?: ManualEdge[] }
-  | { id: number; tipo: 'calcular'; canal: string; profile: ProfileId; slaPolicy: SlaPolicy; fijados: string[] }
+  | { id: number; tipo: 'calcular'; canal: string; profile: ProfileId; slaPolicy: SlaPolicy; scenario: Scenario | null; network: Network | null; fijados: string[]; /** Solo el resumen del escenario, no el resultado entero. */ resumen?: string }
   | { id: number; tipo: 'proyecto'; archivo: Blob; /** Datos propios ya autenticados (AES-GCM): se leen tal cual, sin sanear. */ propio?: boolean }
-  | { id: number; tipo: 'escaneo'; archivo: Blob; nombre: string };
+  | { id: number; tipo: 'escaneo'; archivo: Blob; nombre: string }
+  /** Los ficheros de una recogida de BloodHound o AzureHound, que se leen juntos. */
+  | { id: number; tipo: 'directorio'; archivos: Blob[] };
 
 export type Lectura =
   | { kind: 'scan'; parse: ScanParse; resumen: ResumenEscaneo | null }
@@ -32,12 +36,12 @@ export type Lectura =
   | { kind: 'otro'; fmt: DetectedFormat };
 
 /** Peticiones que se atienden de una vez (las demás sincronizan la copia o calculan sobre ella). */
-export type PeticionTarea = Extract<Peticion, { tipo: 'motor' | 'proyecto' | 'escaneo' }>;
+export type PeticionTarea = Extract<Peticion, { tipo: 'motor' | 'proyecto' | 'escaneo' | 'directorio' }>;
 
 export interface Progreso { fase: 'leyendo' | 'analizando'; hecho?: number; total?: number }
 
 export type Respuesta =
-  | { id: number; result: EngineResult | Project | null | Lectura; troceado?: string }
+  | { id: number; result: EngineResult | Project | null | Lectura | ResumenEscenario | BloodHoundParseResult; troceado?: string }
   | { id: number; trozo: unknown[] }
   | { id: number; superado: true }
   | { id: number; error: string }
@@ -60,8 +64,17 @@ export function leerEscaneo(text: string, nombre: string): Lectura {
 }
 
 /** Atiende una petición. `avisar` recibe el progreso (fase y, al analizar XML por partes, bytes recorridos). */
-export async function atender(p: PeticionTarea, avisar: (pr: Progreso) => void = () => {}): Promise<EngineResult | Project | null | Lectura> {
+export async function atender(p: PeticionTarea, avisar: (pr: Progreso) => void = () => {}): Promise<EngineResult | Project | null | Lectura | BloodHoundParseResult> {
   if (p.tipo === 'motor') return prioritize(p.input);
+  if (p.tipo === 'directorio') {
+    const textos: string[] = [];
+    for (const [i, a] of p.archivos.entries()) {
+      avisar({ fase: 'leyendo', hecho: i, total: p.archivos.length });
+      textos.push(await texto(a));
+    }
+    avisar({ fase: 'analizando' });
+    return parseBloodHound(textos);
+  }
   avisar({ fase: 'leyendo', hecho: 0, total: p.archivo.size });
   const t = await texto(p.archivo, p.tipo === 'escaneo' ? p.nombre : '');
   avisar({ fase: 'analizando', hecho: 0, total: t.length });
@@ -98,8 +111,9 @@ export class CopiaMotor {
     return false;
   }
 
-  calcular(p: Extract<Peticion, { tipo: 'calcular' }>): EngineResult {
-    return simulate({ assets: this.assets, findings: this.findings, edges: this.edges, profile: p.profile, slaPolicy: p.slaPolicy }, p.fijados);
+  calcular(p: Extract<Peticion, { tipo: 'calcular' }>): EngineResult | ResumenEscenario {
+    const input: EngineInput = { assets: this.assets, findings: this.findings, edges: this.edges, profile: p.profile, slaPolicy: p.slaPolicy, scenario: p.scenario, network: p.network };
+    return p.resumen !== undefined ? resumirEscenario(p.resumen, input) : simulate(input, p.fijados);
   }
 }
 

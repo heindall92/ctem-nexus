@@ -2,6 +2,7 @@
 import { CalendarCheck2, Gauge, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { NO_OWNER, slaCompliance, type SlaBucket } from '../engine/compliance';
+import { escenarioActivo } from '../engine/escenarios';
 import { snapshotOf, trendOf } from '../engine/history';
 import { retestStats } from '../engine/retest';
 import type { Band } from '../engine/types';
@@ -109,7 +110,8 @@ export function CyclesPanel() {
   const snaps = project.snapshots ?? [];
   const today = new Date().toISOString().slice(0, 10);
   // Memorizada: con 50.000 hallazgos la instantánea cuesta ~90 ms, y el panel se repinta con cada tecla del nombre.
-  const current = useMemo(() => snapshotOf(result, project.findings, project.profile ?? 'defecto', new Date(), ''), [result, project.findings, project.profile]);
+  const escenario = escenarioActivo(project)?.name;
+  const current = useMemo(() => snapshotOf(result, project.findings, project.profile ?? 'defecto', new Date(), '', escenario), [result, project.findings, project.profile, escenario]); // eslint-disable-line react-hooks/exhaustive-deps
   const lastClose = [...snaps].reverse().find((x) => x.at !== today) ?? null;
   const trend = lastClose ? trendOf([lastClose, current]) : null;
   const series = [...snaps.filter((s) => s.at !== today).slice(-11), { ...current, label: L('ahora', 'now') }];
@@ -125,7 +127,7 @@ export function CyclesPanel() {
         actions={
           <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => {
             e.preventDefault();
-            addSnapshot(snapshotOf(result, project.findings, project.profile ?? 'defecto', new Date(), label || L(`Ciclo ${snaps.filter((s) => s.at !== today).length + 1}`, `Cycle ${snaps.filter((s) => s.at !== today).length + 1}`)));
+            addSnapshot(snapshotOf(result, project.findings, project.profile ?? 'defecto', new Date(), label || L(`Ciclo ${snaps.filter((s) => s.at !== today).length + 1}`, `Cycle ${snaps.filter((s) => s.at !== today).length + 1}`), escenario));
             notify(L(`Ciclo cerrado el ${today}.`, `Cycle closed on ${today}.`)); setLabel('');
           }}>
             <input className="field h-8 w-44 text-[0.8125rem]" value={label} onChange={(e) => setLabel(e.target.value)} placeholder={L('Nombre (opcional)', 'Name (optional)')} aria-label={L('Nombre del ciclo', 'Cycle name')} maxLength={80} />
@@ -152,7 +154,7 @@ export function CyclesPanel() {
         <div className="flex flex-col gap-3">
           {trend ? (
             <>
-              <p className="text-[0.8125rem] text-ink-2">{L(`Desde el cierre del ${trend.from.at}${trend.from.label ? ` (${trend.from.label})` : ''} hasta hoy`, `From the ${trend.from.at} close${trend.from.label ? ` (${trend.from.label})` : ''} to today`)}{trend.profileChanged && <span className="text-alta"> · {L('cambió el perfil', 'profile changed')}</span>}</p>
+              <p className="text-[0.8125rem] text-ink-2">{L(`Desde el cierre del ${trend.from.at}${trend.from.label ? ` (${trend.from.label})` : ''} hasta hoy`, `From the ${trend.from.at} close${trend.from.label ? ` (${trend.from.label})` : ''} to today`)}{trend.profileChanged && <span className="text-alta"> · {L('cambió el perfil', 'profile changed')}</span>}{(trend.from.scenario ?? '') !== (trend.to.scenario ?? '') && <span className="text-alta"> · {L('las rutas salen de otro escenario', 'paths start from another scenario')}</span>}</p>
               <dl className="grid grid-cols-3 gap-2 text-center" data-testid="tendencia">
                 {([
                   [L('Índice', 'Index'), trend.exposureIndex],
