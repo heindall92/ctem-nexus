@@ -286,6 +286,20 @@ def escritorio(b, tmp):
 
     validacion_ofensiva(page, J)
 
+    # El foco inicial de un panel llega en el fotograma siguiente: si ya se está escribiendo, no se quita.
+    # Con la CI cargada ese fotograma llegaba tarde; aquí se retrasa solo ese para que pase siempre.
+    J(f"{S}.selectFinding('H-014')")
+    page.wait_for_timeout(300)
+    J("() => { window.__raf = window.requestAnimationFrame; window.requestAnimationFrame = (f) => (String(f).includes('preventScroll') ? void setTimeout(f, 400) : window.__raf.call(window, f)); }")
+    page.get_by_role("dialog").get_by_role("button", name="Aceptar riesgo").click()
+    campo = page.get_by_test_id("form-aceptacion").get_by_label("Responsable del riesgo")
+    campo.focus()
+    page.wait_for_timeout(700)
+    check("un panel no le quita el foco a quien ya está escribiendo", campo.evaluate("e => e === document.activeElement"))
+    J("() => { window.requestAnimationFrame = window.__raf; }")
+    page.keyboard.press("Escape"); page.keyboard.press("Escape"); J(f"{S}.selectFinding(null)")
+    expect(page.get_by_role("dialog")).to_have_count(0)
+
     # Riesgo aceptado: reglas de gobierno, ficha, retirada y caducidad al cargar
     J(f"{S}.selectFinding('H-014')")
     page.get_by_role("dialog").get_by_role("button", name="Aceptar riesgo").click()

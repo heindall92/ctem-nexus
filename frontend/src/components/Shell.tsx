@@ -893,10 +893,14 @@ function useDialogFocus(open: boolean, onClose: () => void, target: React.RefObj
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
     // [data-foco]: el campo en el que se empieza a escribir (la frase de paso).
-    requestAnimationFrame(() => (target.current?.querySelector<HTMLElement>('[data-foco]') ?? target.current)?.focus({ preventScroll: true }));
+    // Si quien lo usa ya está dentro (con el equipo cargado, este fotograma llega tarde), no se le quita: perdería lo que teclea.
+    const id = requestAnimationFrame(() => {
+      const d = target.current;
+      if (d && !d.contains(document.activeElement)) (d.querySelector<HTMLElement>('[data-foco]') ?? d).focus({ preventScroll: true });
+    });
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') close.current(); };
     window.addEventListener('keydown', esc);
-    return () => { window.removeEventListener('keydown', esc); prev?.focus?.({ preventScroll: true }); };
+    return () => { cancelAnimationFrame(id); window.removeEventListener('keydown', esc); prev?.focus?.({ preventScroll: true }); };
   }, [open, target]);
 }
 
