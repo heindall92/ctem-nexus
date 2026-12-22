@@ -1,32 +1,46 @@
-/* Exportar el proyecto sin congelar la página. Con pocos hallazgos, el JSON de siempre (con sangría, legible). Con
- * muchos, compacto y por partes: cada trozo de hallazgos se convierte en una tarea corta y en su propio Blob, y el
- * fichero final los une sin copiar (con 50.000 hallazgos, hacerlo de una vez bloqueaba medio segundo). */
+/* Todo lo que sale de la herramienta pasa por aquí: se descarga y se apunta su SHA-256 en el proyecto, para poder
+ * demostrar después que un fichero es el que se generó. */
+import { cifradoDisponible, cifrar, derivar } from '../engine/cripto';
+import { sha256 } from '../engine/integridad';
 import type { Project } from '../engine/io';
-import { downloadBlob, stamp } from './download';
+import { cifrarConLlaveActual, useStore } from '../store/store';
+import { comoBlob, downloadBlob, stamp } from './download';
+import { proyectoComoBlob, proyectoSellado } from './serializar';
 
-export const UMBRAL_EXPORTAR = 2000;
-const TROZO = 2000;
-const MIME = 'application/json';
-const pausa = () => new Promise<void>((r) => setTimeout(r, 0));
+export { proyectoComoBlob, UMBRAL_EXPORTAR } from './serializar';
 
-export async function proyectoComoBlob(p: Project): Promise<Blob> {
-  if (p.findings.length <= UMBRAL_EXPORTAR) return new Blob([JSON.stringify(p, null, 2)], { type: MIME });
-  // El resto del proyecto, con una marca donde van los hallazgos (así se conserva el orden de las claves).
-  const marca = '\u0000hallazgos\u0000';
-  const trozos = JSON.stringify({ ...p, findings: marca }).split(JSON.stringify(marca));
-  if (trozos.length !== 2) return new Blob([JSON.stringify(p)], { type: MIME });   // la marca aparece en un texto: de una vez
-  const [antes, despues] = trozos;
-  const partes: BlobPart[] = [antes, '['];
-  for (let i = 0; i < p.findings.length; i += TROZO) {
-    if (i) partes.push(',');
-    partes.push(new Blob([p.findings.slice(i, i + TROZO).map((f) => JSON.stringify(f)).join(',')]));
-    await pausa();
-  }
-  partes.push(']', despues);
-  return new Blob(partes, { type: MIME });
+async function apuntar(fichero: string, datos: BufferSource & { byteLength: number }): Promise<void> {
+  if (!cifradoDisponible()) return;   // sin WebCrypto (http que no es localhost) no hay huella que apuntar
+  useStore.getState().registrarExportacion({ at: new Date().toISOString(), fichero, sha256: await sha256(datos), bytes: datos.byteLength });
 }
 
-/** Descarga el proyecto como ctem-nexus-AAAA-MM-DD.json. */
-export async function exportarProyecto(p: Project): Promise<void> {
-  downloadBlob(`ctem-nexus-${stamp()}.json`, await proyectoComoBlob(p));
+/** Descarga un informe, unos tickets o un fichero para otra herramienta. La descarga es inmediata; la huella, después. */
+export function exportar(fichero: string, contenido: string, mime = 'text/plain;charset=utf-8'): void {
+  const blob = comoBlob(contenido, mime);
+  downloadBlob(fichero, blob);
+  void blob.arrayBuffer().then((b) => apuntar(fichero, b));
+}
+
+/** La copia seudonimizada: siempre legible y con un nombre que no dice de quién es. */
+export async function exportarCopia(p: Project): Promise<void> {
+  const datos = cifradoDisponible() ? await proyectoSellado(p) : new Uint8Array(await (await proyectoComoBlob(p)).arrayBuffer());
+  const fichero = `ctem-nexus-copia-${stamp()}.json`;
+  downloadBlob(fichero, new Blob([datos], { type: 'application/json' }));
+  await apuntar(fichero, datos);
+}
+
+/** Cómo se exporta el proyecto: con la llave en uso, con una frase para este fichero, o legible. */
+export type ModoExportar = { tipo: 'llave' } | { tipo: 'frase'; frase: string } | { tipo: 'claro' };
+
+export async function exportarProyecto(p: Project, modo?: ModoExportar): Promise<string> {
+  const m = modo ?? (useStore.getState().seguridad.cifrado ? { tipo: 'llave' as const } : { tipo: 'claro' as const });
+  let datos: Uint8Array<ArrayBuffer> = cifradoDisponible() ? await proyectoSellado(p) : new Uint8Array(await (await proyectoComoBlob(p)).arrayBuffer());
+  let fichero = `ctem-nexus-${stamp()}.json`, mime = 'application/json';
+  if (m.tipo !== 'claro') {
+    datos = m.tipo === 'llave' ? await cifrarConLlaveActual(datos) : await cifrar(await derivar(m.frase), datos);
+    fichero = `ctem-nexus-${stamp()}.ctem`; mime = 'application/octet-stream';
+  }
+  downloadBlob(fichero, new Blob([datos], { type: mime }));
+  await apuntar(fichero, datos);
+  return fichero;
 }

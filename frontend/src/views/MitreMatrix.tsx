@@ -11,7 +11,8 @@ import {
 import type { Band } from '../engine/types';
 import { screen, useL } from '../i18n';
 import { useResult } from '../lib/analysis';
-import { download, stamp } from '../lib/download';
+import { stamp } from '../lib/download';
+import { exportar } from '../lib/exportar';
 import { BAND_COLOR, n1, plural, statusLabel } from '../lib/format';
 import { useStore } from '../store/store';
 
@@ -85,7 +86,7 @@ export function MitreMatrix() {
 
   const exportLayer = () => {
     const layer = toNavigatorLayer(project.findings, { name: `${project.name} · ATT&CK`, lang });
-    download(`attack-navigator-${stamp()}.json`, JSON.stringify(layer, null, 2), 'application/json');
+    exportar(`attack-navigator-${stamp()}.json`, JSON.stringify(layer, null, 2), 'application/json');
     notify(L('Capa de ATT&CK Navigator exportada. Ábrela en «Open Existing Layer».', 'ATT&CK Navigator layer exported. Open it with “Open Existing Layer”.'));
   };
 

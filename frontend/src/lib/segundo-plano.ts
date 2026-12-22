@@ -35,5 +35,7 @@ function ejecutar<T>(peticion: SinId<PeticionTarea>, { signal, alAvanzar }: Opci
 }
 
 export const leerProyectoEnSegundoPlano = (archivo: Blob, o?: Opciones) => ejecutar<Project | null>({ tipo: 'proyecto', archivo }, o);
+/** El proyecto guardado por esta misma herramienta, ya descifrado. */
+export const leerPropioEnSegundoPlano = (archivo: Blob) => ejecutar<Project | null>({ tipo: 'proyecto', archivo, propio: true });
 export const leerEscaneoEnSegundoPlano = (archivo: File, o?: Opciones) => ejecutar<Lectura>({ tipo: 'escaneo', archivo, nombre: archivo.name }, o);
 export const esCancelacion = (e: unknown) => (e as { name?: string } | null)?.name === 'AbortError';

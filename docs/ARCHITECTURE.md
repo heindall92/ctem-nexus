@@ -32,7 +32,7 @@ flowchart LR
 | Un único HTML autocontenido (`vite-plugin-singlefile`) | Se abre con doble clic, sin servidor ni instalación, como Rosetta. JS, CSS y fuentes (Geist, autoalojada) van incrustados. |
 | CSP estricta con hashes (`scripts/postbuild.mjs`) | `default-src 'none'`; solo el script y el estilo incrustados; `connect-src` limitado a `127.0.0.1`/`localhost` para la API opcional. Cero peticiones a terceros (lo comprueba `npm run capturas`). |
 | Motor en TypeScript sin DOM | La aplicación funciona entera sin backend; el motor se prueba con Vitest en Node. |
-| Backend FastAPI opcional | Para integrarlo en flujos (CI, SOAR, otros escáneres). Si no responde, la interfaz vuelve al motor local y lo indica. |
+| Backend FastAPI opcional | Para integrarlo en flujos (CI, SOAR, otros escáneres). Desde la 1.4.0 exige un token y sirve ella misma la interfaz. Si no responde, la interfaz vuelve al motor local y lo indica. |
 | Fichero dorado compartido | `npm run golden` lo genera desde el motor TS; `pytest` exige que Python dé exactamente lo mismo (puntuaciones, textos, rutas, resumen). |
 | Grafo en SVG propio | Sin dependencias pesadas (Cytoscape/React Flow). Disposición por columnas según la distancia BFS desde Internet. |
 | Vistas cargadas bajo demanda (`React.lazy`) | En Pages solo el panel va en el arranque; el resto de vistas, la ayuda y la búsqueda se precargan con el navegador libre. Lighthouse de rendimiento: 93 → 96 (mediana, con gzip). En el HTML autocontenido todo sigue en un único fichero. |
@@ -40,6 +40,8 @@ flowchart LR
 | Web Worker con copia del proyecto (1.3.0) | Por encima de 1.500 hallazgos el motor calcula en un Worker (Blob en línea; CSP `worker-src blob:`). Pasar 50.000 hallazgos cuesta unos 240 ms de copia, así que el Worker guarda una copia: la primera vez se manda en trozos de 5.000, después solo los hallazgos que cambian (por identidad: el estado es inmutable). Motor, «¿Y si…?» y comparación de perfiles se piden sobre esa copia por canales (el cálculo nuevo de un canal sustituye al pendiente), y las listas grandes vuelven en trozos. Ninguna copia bloquea la página. |
 | Importadores en un Worker propio (1.3.0) | Cada lectura de un fichero va a un Worker que se termina al acabar: «Cancelar» es inmediato. El Worker recibe el `File` (no el texto), analiza XML por partes y devuelve el resultado en trozos. |
 | Listas virtualizadas y pintado progresivo (1.3.0) | Por encima de 150 filas solo se pintan las visibles, con `aria-rowcount` y `aria-rowindex`. Con proyectos grandes, los paneles secundarios se montan en la tarea siguiente y el grafo se resume en las rutas más cortas (120 nodos como máximo). |
+| Proyecto cifrado opcional (1.4.0) | WebCrypto, sin dependencias: PBKDF2 y AES-256-GCM. Un mismo contenedor para IndexedDB y para `.ctem`. La clave vive solo en memoria y la marca de cifrado se escribe en la misma transacción que los datos, para que dos pestañas con claves distintas no se pisen. PBKDF2 y no Argon2 porque es lo que traen todos los navegadores sin añadir WebAssembly a la CSP. |
+| Una sola salida de ficheros (1.4.0) | `lib/exportar.ts` descarga y apunta el SHA-256. El proyecto lleva además su huella dentro. |
 | Integración por fichero, nunca por red | Las herramientas del ecosistema intercambian un sobre JSON común (`shared/schemas/yrd-ecosistema.schema.json`). Cada importación enseña qué cambiará antes de aplicarlo. Ver [ECOSISTEMA.md](ECOSISTEMA.md). |
 
 ## Módulos de la interfaz
@@ -60,14 +62,17 @@ flowchart LR
 
 | Método | Ruta | Descripción |
 |---|---|---|
+| GET | `/` | `ctem-nexus.html`, sin token (no lleva datos). |
 | GET | `/health` | Estado y versión del motor. |
 | POST | `/api/v1/prioritize` | `EngineInput` → `EngineResult` (mismo JSON que el motor TS, `engine: "python"`). |
 | POST | `/api/v1/scoping/validate` | Valida IP/CIDR y avisa de activos fuera de los rangos en alcance. |
 | POST | `/api/v1/discovery/import-csv` | CSV (`,` o `;`) → hallazgos. |
+| POST | `/api/v1/discovery/import-nmap` · `/nmap/upload` | XML de Nmap → activos, hallazgos y rangos. |
+| POST | `/api/v1/discovery/import-bloodhound` · `/bloodhound/upload` | JSON de BloodHound → activos y hallazgos de identidad. |
 | POST | `/api/v1/validation/attack-paths` | Rutas, aristas y puntos de estrangulamiento. |
 | POST | `/api/v1/mobilization/tickets.csv` | Tickets en CSV con fórmulas neutralizadas. |
 
-Documentación interactiva en `http://127.0.0.1:8000/docs` con el backend arrancado.
+Se arranca con `python -m app` (en `backend/`), que escribe la dirección con el token. Todas las rutas piden `Authorization: Bearer <token>` salvo `GET /`, que sirve la propia herramienta. No hay Swagger: cargaba código de un CDN. Los límites están en [THREAT-MODEL.md](THREAT-MODEL.md#api-local).
 
 ## Diseño y movimiento
 

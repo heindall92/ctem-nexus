@@ -1,6 +1,6 @@
 /* Parser de exportaciones JSON de BloodHound / SharpHound (Active Directory). */
 import type { Asset, AssetType, Finding, ManualEdge } from './types';
-import { safeJsonParse } from './io';
+import { aTexto, safeJsonParse } from './io';
 
 export interface BloodHoundParseResult {
   assets: Asset[];
@@ -16,6 +16,8 @@ export interface BloodHoundParseResult {
     edgesCreated: number;
   };
 }
+
+const esObjeto = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
 
 function cleanName(raw: string): string {
   return raw.replace(/^[^\\]*\\/, '').replace(/@[^.]+.*$/, '').trim();
@@ -60,15 +62,16 @@ export function parseBloodHoundJson(jsonText: string): BloodHoundParseResult {
   let dcAssetId: string | null = null;
 
   for (const item of items) {
-    const props = item.Properties || item.properties || item;
-    const name: string = props.name || props.Name || props.distinguishedname || '';
+    if (!esObjeto(item)) continue; // un nulo o un número suelto no es un objeto del directorio
+    const props: any = [item.Properties, item.properties].find(esObjeto) ?? item;
+    const name = aTexto(props.name || props.Name || props.distinguishedname).trim();
     if (!name) continue;
 
-    const os: string = (props.operatingsystem || props.OperatingSystem || '').toLowerCase();
-    const isComputer = !!(props.operatingsystem || props.PrimaryGroupSID?.endsWith('-516') || name.includes('$') || item.AllowedToDelegate);
+    const os = aTexto(props.operatingsystem || props.OperatingSystem).toLowerCase();
+    const isComputer = !!(props.operatingsystem || aTexto(props.PrimaryGroupSID).endsWith('-516') || name.includes('$') || item.AllowedToDelegate);
     const highValue: boolean = !!props.highvalue;
     const unconstrained: boolean = !!(props.unconstraineddelegation || props.UnconstrainedDelegation);
-    const primaryGroupSid: string = props.PrimaryGroupSID || props.primarygroupsid || '';
+    const primaryGroupSid = aTexto(props.PrimaryGroupSID || props.primarygroupsid);
 
     if (isComputer) {
       totalComputers++;
@@ -221,14 +224,15 @@ export function parseBloodHoundJson(jsonText: string): BloodHoundParseResult {
     }
 
     // Procesar aristas de rutas de ataque (Aces)
-    const aces: any[] = item.Aces || item.aces || [];
+    const aces: any[] = [item.Aces, item.aces].find(Array.isArray) ?? [];
     for (const ace of aces) {
-      const right = ace.RightName || ace.rightname || '';
+      if (!esObjeto(ace)) continue;
+      const right = aTexto(ace.RightName || ace.rightname);
       const targetSid = item.ObjectIdentifier;
       const targetAssetId = computerAssetMap.get(targetSid) || computerAssetMap.get(name.toUpperCase());
 
       if (['GenericAll', 'WriteDacl', 'AllExtendedRights', 'AdminTo'].includes(right) && targetAssetId) {
-        const principalName = ace.PrincipalName || ace.PrincipalSID || '';
+        const principalName = aTexto(ace.PrincipalName || ace.PrincipalSID);
         const sourceAssetId = computerAssetMap.get(principalName.toUpperCase()) || `bh_src_${cleanName(principalName).toLowerCase().replace(/[^a-z0-9]/g, '_')}`;
 
         edges.push({

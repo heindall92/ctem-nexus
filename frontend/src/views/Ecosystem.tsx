@@ -4,7 +4,7 @@ import {
   AlertCircle, AlertTriangle, ArrowDownToLine, ArrowUpFromLine, CheckCircle2, Download, ExternalLink, Eye, FileJson, Hourglass,
   Blocks, Bot, KeyRound, Landmark, Languages, ShieldCheck,
 } from 'lucide-react';
-import { useMemo, useState, type DragEvent, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { TopBar } from '../components/Shell';
 import { Empty, PageHeader, Reveal, SectionTitle, Segmented } from '../components/ui';
 import { SLA_POLICIES } from '../engine/constants';
@@ -18,7 +18,9 @@ import { planImport } from '../engine/merge';
 import type { Asset, SlaPolicy } from '../engine/types';
 import { chrome, useL } from '../i18n';
 import { useResult } from '../lib/analysis';
-import { download, readFile, stamp } from '../lib/download';
+import { readFile, stamp } from '../lib/download';
+import { ZonaSoltar } from '../components/ZonaSoltar';
+import { exportar } from '../lib/exportar';
 import { plural } from '../lib/format';
 import { useStore } from '../store/store';
 
@@ -77,7 +79,6 @@ export function Ecosystem() {
   const { result } = useResult();
   const [detected, setDetected] = useState<{ file: string; d: EcoDetected } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [dragging, setDragging] = useState(false);
   const [pairs, setPairs] = useState<Record<string, string>>({});
   const [adTarget, setAdTarget] = useState('');
   const [mcpTarget, setMcpTarget] = useState('');
@@ -116,7 +117,6 @@ export function Ecosystem() {
       setError(e instanceof Error ? e.message : L('No se pudo leer el archivo.', 'The file could not be read.'));
     }
   };
-  const onDrop = (e: DragEvent) => { e.preventDefault(); setDragging(false); const f = e.dataTransfer.files?.[0]; if (f) void handle(f); };
 
   // Vistas previas (se recalculan con el proyecto vigente).
   const d = detected?.d;
@@ -183,25 +183,25 @@ export function Ecosystem() {
   const version = __APP_VERSION__;
   const exportRosetta = () => {
     const env = makeEnvelope('hallazgos', controlEvidence(project.findings, assets, result), version, { proyecto: project.name, resumen: { indice: result.summary.exposureIndex, abiertos: result.summary.openFindings, porBanda: result.summary.byBand, kev: result.summary.kevOpen, rutas: result.summary.attackPaths } });
-    download(`ctem-nexus_rosetta_${slug(project.name)}_${stamp()}.json`, json(env), 'application/json');
+    exportar(`ctem-nexus_rosetta_${slug(project.name)}_${stamp()}.json`, json(env), 'application/json');
     logEco({ tool: 'rosetta', dir: 'salida', tipo: 'hallazgos', detail: `${evidence.length} controles con evidencia` });
     notify(L('Evidencia por control exportada para Rosetta.', 'Per-control evidence exported for Rosetta.'));
   };
   const exportStudio = () => {
     const out = toStudio(project.findings, assets, result, { id: studioTarget.trim() || 'CTEM', name: project.name }, project.name);
-    download(`ctem-nexus_studio_${slug(project.name)}_${stamp()}.json`, json(out), 'application/json');
+    exportar(`ctem-nexus_studio_${slug(project.name)}_${stamp()}.json`, json(out), 'application/json');
     logEco({ tool: 'compliance-studio', dir: 'salida', tipo: 'hallazgos', detail: `${out.hallazgos.length} hallazgos al activo ${studioTarget}` });
     notify(L(`${plural(out.hallazgos.length, 'hallazgo exportado', 'hallazgos exportados')} para Compliance Studio.`, `${plural(out.hallazgos.length, 'finding exported', 'findings exported')} for Compliance Studio.`));
   };
   const exportKairos = () => {
     const datos = toKairos(assets, project.findings, result);
-    download(`ctem-nexus_kairos_${slug(project.name)}_${stamp()}.json`, json(makeEnvelope('activos', datos, version, { proyecto: project.name })), 'application/json');
+    exportar(`ctem-nexus_kairos_${slug(project.name)}_${stamp()}.json`, json(makeEnvelope('activos', datos, version, { proyecto: project.name })), 'application/json');
     logEco({ tool: 'kairos', dir: 'salida', tipo: 'activos', detail: `${datos.length} activos con su exposición` });
     notify(L('Riesgo de interrupción exportado para KAIROS.', 'Disruption risk exported for KAIROS.'));
   };
   const exportNorvik = () => {
     const datos = toNorvik(project.findings, assets, result, project.snapshots ?? []);
-    download(`ctem-nexus_norvik_${slug(project.name)}_${stamp()}.json`, json(makeEnvelope('indicadores', datos, version, { proyecto: project.name })), 'application/json');
+    exportar(`ctem-nexus_norvik_${slug(project.name)}_${stamp()}.json`, json(makeEnvelope('indicadores', datos, version, { proyecto: project.name })), 'application/json');
     logEco({ tool: 'norvik', dir: 'salida', tipo: 'indicadores', detail: `${datos.length} indicadores` });
     notify(L('Indicadores exportados para Norvik.', 'Indicators exported for Norvik.'));
   };
@@ -225,18 +225,13 @@ export function Ecosystem() {
         <Reveal as="section" className="panel overflow-hidden" delay={0.04}>
           <SectionTitle title={L('Importar de otra herramienta', 'Import from another tool')} detail={L('Se reconoce el fichero solo y se enseña qué cambiará antes de aplicarlo.', 'The file is recognised automatically and the changes are shown before applying them.')} />
           <div className="flex flex-col gap-4 border-t border-hairline px-5 py-5" data-testid="eco-importar">
-            <div
-              onDragOver={(e) => { e.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={onDrop}
-              className={`flex flex-col items-center rounded-2xl border-2 border-dashed px-5 py-6 text-center transition-colors ${dragging ? 'border-accent bg-accent/10' : 'border-hairline-strong bg-ground'}`}
-            >
-              <div className="grid size-11 place-items-center rounded-xl bg-surface-2 text-accent"><FileJson className="size-5" /></div>
-              <p className="mt-3 text-[0.875rem] font-medium">{L('Arrastra aquí el fichero o elígelo', 'Drop the file here or choose it')}</p>
-              <p className="mt-1 max-w-[60ch] text-xs leading-relaxed text-ink-3">KAIROS · Compliance Studio · ENS AD Auditor · MCP-Shield · Rosetta · Norvik ({L('sobre o CSV de responsables', 'envelope or owners CSV')}). {L('El archivo no sale de este navegador.', 'The file never leaves this browser.')}</p>
-              <label className="btn btn-sm mt-4 cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent">
-                {detected ? L('Elegir otro archivo', 'Choose another file') : L('Elegir archivo', 'Choose file')}
-                <input type="file" accept=".json,.csv,application/json,text/csv" className="sr-only" aria-label={L('Fichero de una herramienta del ecosistema', 'File from an ecosystem tool')} onChange={(e) => { const f = e.target.files?.[0]; if (f) void handle(f); e.target.value = ''; }} />
-              </label>
-            </div>
+            <ZonaSoltar
+              icono={<FileJson />} accept=".json,.csv,application/json,text/csv" onFichero={(f) => void handle(f)}
+              titulo={L('Arrastra aquí el fichero o elígelo', 'Drop the file here or choose it')}
+              detalle={<>KAIROS · Compliance Studio · ENS AD Auditor · MCP-Shield · Rosetta · Norvik ({L('sobre o CSV de responsables', 'envelope or owners CSV')}). {L('El archivo no sale de este navegador.', 'The file never leaves this browser.')}</>}
+              boton={detected ? L('Elegir otro archivo', 'Choose another file') : L('Elegir archivo', 'Choose file')}
+              etiqueta={L('Fichero de una herramienta del ecosistema', 'File from an ecosystem tool')}
+            />
             {error && <Notice tone="error">{error}</Notice>}
 
             {kairos && (

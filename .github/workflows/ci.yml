@@ -61,8 +61,10 @@ jobs:
           python-version: '3.12'
       - run: npm ci && npm run build
         working-directory: frontend
-      - run: pip install -r tests/requirements.txt && python -m playwright install --with-deps chromium
+      - run: pip install -r tests/requirements.txt -r backend/requirements.txt && python -m playwright install --with-deps chromium
       - run: python tests/e2e_app.py
+      # Cifrado, copia para compartir e integridad comprobados desde fuera; API con token y dist/ servidos por HTTP.
+      - run: python tests/proteccion_app.py
       - run: python tests/a11y_app.py
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

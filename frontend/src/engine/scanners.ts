@@ -3,7 +3,7 @@
  * Todo se analiza en el navegador, sin red. Cada importador produce un `ScanParse` neutro (hosts + elementos);
  * `planImport` (merge.ts) lo convierte en activos y hallazgos del proyecto con deduplicación entre fuentes.
  * Entrada hostil por defecto: XML sin DTD, JSON sin claves peligrosas, textos recortados y número máximo de elementos. */
-import { safeJsonParse } from './io';
+import { aTexto, safeJsonParse, tabla } from './io';
 import { isPrivateIp } from './nmap';
 import type { AssetType, FindingKind, FindingSource } from './types';
 import { cabecera, child, childrenOf, descendants, porPartes, textOf, type XNode } from './xml';
@@ -60,7 +60,7 @@ export const MAX_ITEMS = 250_000;
 export const UMBRAL_RESUMEN = 20_000;
 const CVE_RE = /CVE-\d{4}-\d{4,7}/gi;
 const CVE_ONE = /^CVE-\d{4}-\d{4,7}$/i;
-const clip = (s: unknown, max = 300) => (typeof s === 'string' ? s : s == null ? '' : String(s)).replace(/\s+/g, ' ').trim().slice(0, max);
+const clip = (s: unknown, max = 300) => aTexto(s).replace(/\s+/g, ' ').trim().slice(0, max);
 const num = (v: unknown): number | null => {
   const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v.replace(',', '.')) : NaN;
   return Number.isFinite(n) ? n : null;
@@ -74,7 +74,7 @@ const cvesIn = (...texts: unknown[]): string[] => {
 const isIp = (s: string) => /^(\d{1,3}\.){3}\d{1,3}$/.test(s) || (s.includes(':') && /^[0-9a-f:]+$/i.test(s));
 
 /** Severidad textual → CVSS equivalente cuando la herramienta no da puntuación. */
-export const SEVERITY_CVSS: Record<string, number> = { critical: 9.5, high: 8, medium: 5.5, moderate: 5.5, low: 3, info: 0, informational: 0, none: 0, unknown: 0 };
+export const SEVERITY_CVSS: Record<string, number> = tabla({ critical: 9.5, high: 8, medium: 5.5, moderate: 5.5, low: 3, info: 0, informational: 0, none: 0, unknown: 0 });
 
 /** Guía de remediación por palabras clave (las claves existen en remediation.ts). */
 export function guessRemediation(title: string, cve: string | null, kind: FindingKind): string {
@@ -336,8 +336,9 @@ export function parseTrivy(text: string): ScanParse {
     const r = res as Record<string, unknown>;
     const target = clip(r.Target, 200);
     for (const v of Array.isArray(r.Vulnerabilities) ? (r.Vulnerabilities as Record<string, unknown>[]) : []) {
+      if (!v || typeof v !== 'object') { skipped++; continue; }
       const sev = clip(v.Severity, 20).toLowerCase();
-      if (sev === 'unknown' || !v || typeof v !== 'object') { skipped++; continue; }
+      if (sev === 'unknown') { skipped++; continue; }
       if (items.length >= MAX_ITEMS) { truncated++; continue; }
       const id = clip(v.VulnerabilityID, 40).toUpperCase();
       const cve = CVE_ONE.test(id) ? id : null;
@@ -393,7 +394,7 @@ export function parseTrivy(text: string): ScanParse {
 
 /* ───────────────────────── SARIF 2.1.0 ───────────────────────── */
 
-const SARIF_LEVEL: Record<string, number> = { error: 8, warning: 5.5, note: 3, none: 0 };
+const SARIF_LEVEL: Record<string, number> = tabla({ error: 8, warning: 5.5, note: 3, none: 0 });
 
 export function parseSarif(text: string, opts: { includeInfo?: boolean } = {}): ScanParse {
   const data = safeJsonParse<Record<string, unknown>>(text);

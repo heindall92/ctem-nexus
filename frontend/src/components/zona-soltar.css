@@ -1,0 +1,21 @@
+/* Adapted from Pin UI (MIT): dynamic-drop-zone. */
+.pdz { position: relative; isolation: isolate; overflow: hidden; display: grid; min-height: 14rem; border-radius: 22px; background: var(--color-ground); transition: background-color 280ms var(--ease-out); }
+.pdz[data-compacta] { min-height: 7.5rem; }
+.pdz:not([data-fase='reposo']) { background: #050607; }
+.pdz__capa { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.pdz__marco { position: absolute; border: 1px dashed var(--color-ink-4); transition: border-color 200ms var(--ease-out); }
+.pdz__marco:first-child { border-color: var(--color-accent); }
+.pdz:not([data-fase='reposo']) .pdz__marco { border-color: #fff; }
+.pdz__viruta { position: absolute; left: 50%; top: 50%; background: #4a4f57; }
+.pdz__texto { place-self: center; display: flex; flex-direction: column; align-items: center; gap: 0.75rem; max-width: 34rem; padding: 2.75rem 2.75rem; text-align: center; transition: opacity 160ms var(--ease-out); }
+.pdz:not([data-fase='reposo']) .pdz__texto { opacity: 0; }
+.pdz__icono { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 0.875rem; background: var(--color-surface-2); color: var(--color-accent); }
+.pdz__icono svg { width: 1.25rem; height: 1.25rem; }
+.pdz__titulo { font-size: 0.875rem; font-weight: 500; color: var(--color-ink); overflow-wrap: anywhere; }
+.pdz__detalle { margin-top: 0.25rem; font-size: 0.75rem; line-height: 1.55; color: var(--color-ink-3); }
+.pdz__suelta { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 0.5rem; font-size: 1rem; font-weight: 500; color: #fff; pointer-events: none; }
+@media (min-width: 640px) {
+  .pdz[data-compacta] .pdz__texto { flex-direction: row; max-width: none; width: 100%; padding: 1.75rem 2.75rem; gap: 1rem; text-align: left; }
+  .pdz[data-compacta] .pdz__texto > .btn { margin-left: auto; flex: none; }
+}
+@media (max-width: 639px) { .pdz__texto { padding: 2.5rem 2.25rem; } }

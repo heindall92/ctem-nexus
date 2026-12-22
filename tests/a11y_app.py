@@ -1,9 +1,10 @@
 """Accesibilidad con axe-core (WCAG 2.2 A/AA) en todas las vistas, diálogos y estados; claro y oscuro; 1440 y 390 px.
 
-Uso:  python3 tests/a11y_app.py   (tras `npm run build`; falla si hay alguna infracción; detalle en tests/artifacts/a11y.json)
+Uso:  python3 tests/a11y_app.py [light|dark 1440|390]   (tras `npm run build`; falla si hay alguna infracción; detalle en tests/artifacts/a11y.json)
 axe-core se inyecta con la CSP desactivada solo en este contexto; la CSP y la ausencia de peticiones se prueban en e2e_app.py.
 """
 import json
+import os
 import pathlib
 import sys
 
@@ -17,7 +18,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]
 S = "window.__CTEM__.getState()"
 VIEWS = ["panel", "alcance", "priorizacion", "rutas", "mitre", "simulacion", "movilizacion", "ecosistema", "ajustes"]
-HELP_TABS = ["Ciclo CTEM", "Cálculo de riesgo", "Ingesta de datos", "Atajos de teclado", "Glosario", "Acerca de"]
+HELP_TABS = ["Ciclo CTEM", "Cálculo de riesgo", "Ingesta de datos", "Protección", "Atajos de teclado", "Glosario", "Acerca de"]
 
 
 # Red sintética para los estados de datos reales: 200 activos en cadena (grafo de más de 120 nodos) y 600 hallazgos
@@ -29,7 +30,13 @@ RED_GRANDE = {
     "findings": [{"id": f"H-{i}", "title": f"Fallo {i % 40}", "kind": "cve", "cve": f"CVE-2024-{20000 + i % 40}", "cvss": 5 + (i % 5), "epss": 0.3, "kev": i % 9 == 0,
                   "exploitPublic": i % 4 == 0, "assetId": f"A-{i % 200}", "status": "abierto", "remediation": "patch_cve", "leadsTo": [f"A-{(i % 200 + 1) % 200}"]} for i in range(600)],
 }
-NESSUS_GRANDE = OUT / "tmp" / "a11y-21000.nessus"
+# Datos propios (no de ejemplo): con ellos aparece la recomendación de cifrar.
+PROPIO = {
+    "format": "ctem-nexus", "version": 1, "name": "Red propia", "demo": False, "ranges": [], "edges": [],
+    "assets": [{"id": "A-1", "name": "srv-nominas", "type": "servidor", "ip": "10.2.0.4", "owner": "Sistemas", "criticality": 5, "internetExposed": True, "tags": []}],
+    "findings": [{"id": "H-1", "title": "Fallo en srv-nominas", "kind": "cve", "cve": "CVE-2024-1086", "cvss": 7.8, "epss": 0.4, "kev": True, "exploitPublic": True, "assetId": "A-1", "status": "abierto", "remediation": "patch_cve"}],
+}
+NESSUS_GRANDE = OUT / "tmp" / f"a11y-21000{'-'.join(('', *sys.argv[1:3]))}.nessus"
 
 
 def nessus_grande(hosts, por_host):
@@ -151,6 +158,29 @@ def states(page, mobile):
     for v in VIEWS:
         J(f"{S}.setView('{v}')"); yield f"en/{v}"
     J(f"{S}.setLang('es')")
+    # 1.4.0: cifrado, bloqueo, copia para compartir e integridad.
+    J(f"{S}.replaceProject({json.dumps(PROPIO)})"); J(f"{S}.setView('panel')"); page.get_by_test_id("aviso-cifrado").wait_for(); yield "proteccion/aviso"
+    J(f"{S}.setView('ajustes')")
+    page.get_by_role("button", name="Cifrar este proyecto").click(); yield "proteccion/cifrar"
+    page.get_by_role("button", name="Cifrar el proyecto").click(); yield "proteccion/cifrar-errores"
+    page.keyboard.press("Escape")
+    page.get_by_role("button", name="Exportar cifrado…").click(); yield "proteccion/exportar"
+    page.keyboard.press("Escape")
+    page.get_by_role("button", name="Copia para compartir…").click()
+    page.get_by_test_id("muestra-seudonimos").locator("li").first.wait_for(); yield "copia/crear"
+    page.get_by_role("button", name="Proyecto .json").click(); page.get_by_test_id("registro-exportaciones").wait_for(state="attached")
+    page.get_by_role("button", name="Traducir la respuesta").click()
+    page.get_by_label("Pega lo que te han respondido").fill("Empezad por SRV-001"); yield "copia/traducir"
+    page.keyboard.press("Escape")
+    page.get_by_label("Fichero que comprobar").set_input_files(str(ROOT / "LICENSE")); page.get_by_test_id("veredicto").wait_for(); yield "integridad/veredicto"
+    J(f"{S}.activarCifrado('caballo grapa batería correcta')"); page.get_by_role("button", name="Bloquear ahora").wait_for(); yield "proteccion/cifrado"
+    page.get_by_role("button", name="Quitar el cifrado").click(); yield "proteccion/quitar"
+    page.keyboard.press("Escape")
+    J(f"{S}.bloquear()"); page.get_by_test_id("bloqueo").wait_for(); yield "bloqueo"
+    page.get_by_role("textbox", name="Frase de paso").fill("no es"); page.get_by_role("button", name="Desbloquear").click(); page.get_by_role("alert").wait_for(); yield "bloqueo/frase-mala"
+    page.get_by_role("button", name="He olvidado la frase").click(); yield "bloqueo/olvidada"
+    page.get_by_role("button", name="EN", exact=True).click(); yield "bloqueo/en"
+    page.get_by_role("button", name="Delete the project").click(); J(f"{S}.setLang('es')")
 
 
 # Barrido propio de contraste: cubre lo que axe deja «incompleto» (sombras, solapes). Compone los fondos sólidos de los
@@ -192,6 +222,11 @@ CONTRASTE = """() => {
 }"""
 
 
+def minimo(data):
+    """Contraste exigido según axe: unas versiones lo dan como número y otras como texto («4.5:1»)."""
+    return float(str(data.get("expectedContrastRatio") or 4.5).split(":")[0])
+
+
 def settle(page):
     """Espera a que terminen transiciones y animaciones: axe mediría colores a medio fundido."""
     page.wait_for_timeout(50)
@@ -200,12 +235,16 @@ def settle(page):
 
 def main():
     total, report, vistos = 0, [], 0
+    # Sin argumentos, las cuatro combinaciones; «light 1440» hace solo una, para lanzarlas en paralelo.
+    solo = tuple(sys.argv[1:3])
     NESSUS_GRANDE.parent.mkdir(parents=True, exist_ok=True)
     NESSUS_GRANDE.write_text(nessus_grande(300, 70), encoding="utf-8")
     with sync_playwright() as p:
-        b = p.chromium.launch()
+        b = p.chromium.launch(executable_path=os.environ.get("PW_CHROMIUM") or None)
         for scheme in ["light", "dark"]:
             for w, h in [(1440, 900), (390, 844)]:
+                if solo and solo != (scheme, str(w)):
+                    continue
                 ctx = b.new_context(viewport={"width": w, "height": h}, color_scheme=scheme, bypass_csp=True, reduced_motion="reduce")
                 page = ctx.new_page()
                 page.clock.set_fixed_time("2026-10-08T10:00:00")
@@ -220,7 +259,7 @@ def main():
                     res = page.evaluate("tags => axe.run(document, { runOnly: { type: 'tag', values: tags }, resultTypes: ['violations', 'incomplete'] })", TAGS)
                     # axe deja como «incompleto» el texto corto (cifras, insignias) aunque mida el contraste: si lo mide y no llega, es una infracción.
                     cortos = [n for v in res["incomplete"] if v["id"] == "color-contrast" for n in v["nodes"]
-                              if any((c.get("data") or {}).get("contrastRatio", 0) and c["data"]["contrastRatio"] < c["data"].get("expectedContrastRatio", 4.5) for c in n["any"])]
+                              if any((c.get("data") or {}).get("contrastRatio", 0) and c["data"]["contrastRatio"] < minimo(c["data"]) for c in n["any"])]
                     if cortos:
                         res["violations"].append({"id": "color-contrast (texto corto)", "nodes": cortos})
                     propios = page.evaluate(CONTRASTE)
@@ -233,7 +272,7 @@ def main():
                                        "detalle": v["nodes"][0].get("failureSummary", "")[:300]})
                 ctx.close()
         b.close()
-    (OUT / "a11y.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
+    (OUT / f"a11y{'-'.join(('', *solo))}.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     for r in report:
         print(f"  ✘ {r['tema']:5} {r['ancho']:4} {r['estado']:26} {r['regla']:22} {r['nodos']:3}  {r['ejemplos'][0]}  {r['detalle'][:150]}")
     print(f"\naxe-core: {vistos} estados analizados · {total} nodos con infracciones en {len(report)} combinaciones")

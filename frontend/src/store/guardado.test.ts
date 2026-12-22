@@ -17,6 +17,7 @@ const proyecto = (n: number, name = 'Proyecto de prueba'): Project => ({
   assets: [{ id: 'A-1', name: 'Servidor', type: 'servidor', ip: '10.0.0.1', owner: 'TI', criticality: 3, internetExposed: false, tags: [] }],
   findings: Array.from({ length: n }, (_, i) => hallazgo(i)),
 });
+const SECRETO = 'SRV-SECRETO-01';
 const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Carga los módulos desde cero (estado, almacenamiento y conexión nuevos), con lo que haya en localStorage antes. */
@@ -142,5 +143,135 @@ describe('el estado guarda el proyecto y nunca falla en silencio', () => {
     useStore.getState().reset();
     await espera(50);
     expect(await persistencia.leerProyecto()).toBeNull();
+  });
+});
+
+describe('cifrado y bloqueo', () => {
+  const FRASE = 'caballo grapa batería correcta';
+  const secreto = (n = 3): Project => { const p = proyecto(n); return { ...p, assets: [{ ...p.assets[0], name: SECRETO }] }; };
+  const enDisco = async (p: typeof import('../lib/persistencia')) => { const v = await p.leerProyecto(); return v instanceof Uint8Array ? new TextDecoder('latin1').decode(v) : JSON.stringify(v); };
+
+  async function cifrado(n = 3) {
+    const a = await arrancar();
+    await a.store.hidratar();
+    a.useStore.getState().replaceProject(secreto(n));
+    await a.useStore.getState().activarCifrado(FRASE);
+    return a;
+  }
+
+  it('al cifrar, en IndexedDB no queda nada legible, y lo que se edita después tampoco', async () => {
+    const { persistencia, useStore } = await cifrado();
+    expect(await enDisco(persistencia)).not.toContain(SECRETO);
+    useStore.getState().setName('NOMBRE-NUEVO');
+    await espera(500);
+    expect(useStore.getState().guardado.estado).toBe('guardado');
+    const t = await enDisco(persistencia);
+    expect(t).toContain('ctem-nexus-cifrado');
+    expect(t).not.toMatch(/SECRETO|NOMBRE-NUEVO/);
+  });
+
+  it('al recargar pide la frase; una mala no abre nada y la buena devuelve el proyecto entero', async () => {
+    await cifrado();
+    const { store, useStore } = await arrancar();
+    await store.hidratar();
+    expect(useStore.getState().seguridad).toEqual({ estado: 'bloqueado', cifrado: true });
+    expect(JSON.stringify(useStore.getState().project)).not.toContain(SECRETO);
+    await expect(useStore.getState().desbloquear('otra frase distinta')).rejects.toMatchObject({ name: 'ErrorFrase' });
+    expect(useStore.getState().seguridad.estado).toBe('bloqueado');
+    await useStore.getState().desbloquear(FRASE);
+    expect(useStore.getState().seguridad).toEqual({ estado: 'abierto', cifrado: true });
+    expect(useStore.getState().project).toMatchObject(secreto());
+  });
+
+  it('bloquear guarda lo último y vacía la memoria del estado; bloqueado no se escribe nada', async () => {
+    const { store, persistencia, useStore } = await cifrado();
+    const aviso = vi.fn();
+    store.alBloquear(aviso);
+    useStore.getState().setName('Cambio de última hora');
+    expect(await useStore.getState().bloquear()).toBe(true);
+    expect(aviso).toHaveBeenCalledOnce();
+    expect(JSON.stringify(useStore.getState())).not.toMatch(/SECRETO|última hora/);
+    const antes = await enDisco(persistencia);
+    useStore.getState().setName('intruso');
+    await espera(450);
+    expect(await enDisco(persistencia)).toBe(antes);
+    await useStore.getState().desbloquear(FRASE);
+    expect(useStore.getState().project.name).toBe('Cambio de última hora');
+  });
+
+  it('si lo último no se puede guardar, no se bloquea (se perdería) y lo dice', async () => {
+    const { useStore } = await cifrado();
+    const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => { throw new DOMException('Cuota', 'QuotaExceededError'); });
+    useStore.getState().setName('Sin espacio');
+    expect(await useStore.getState().bloquear()).toBe(false);
+    expect(useStore.getState().project.name).toBe('Sin espacio');
+    expect(useStore.getState().toasts.some((t) => t.text.startsWith('No se ha bloqueado'))).toBe(true);
+    put.mockRestore();
+  });
+
+  it('si no se puede escribir cifrado, el proyecto sigue en claro y el estado no miente', async () => {
+    const { store, persistencia, useStore } = await arrancar();
+    await store.hidratar();
+    useStore.getState().replaceProject(secreto());
+    await espera(450);
+    const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => { throw new DOMException('Cuota', 'QuotaExceededError'); });
+    await expect(useStore.getState().activarCifrado(FRASE)).rejects.toThrow('el navegador no tiene más espacio para esta web');
+    expect(useStore.getState().seguridad.cifrado).toBe(false);
+    put.mockRestore();
+    expect(await enDisco(persistencia)).toContain(SECRETO);
+  });
+
+  it('cambiar y quitar la frase exigen la actual', async () => {
+    const { persistencia, store, useStore } = await cifrado();
+    const s = useStore.getState();
+    await expect(s.cambiarFrase('no es esta frase', 'nueva frase larga')).rejects.toMatchObject({ name: 'ErrorFrase' });
+    await s.cambiarFrase(FRASE, 'nueva frase larga');
+    await s.bloquear();
+    await expect(s.desbloquear(FRASE)).rejects.toMatchObject({ name: 'ErrorFrase' });
+    await s.desbloquear('nueva frase larga');
+    await expect(s.desactivarCifrado(FRASE)).rejects.toMatchObject({ name: 'ErrorFrase' });
+    await s.desactivarCifrado('nueva frase larga');
+    expect(useStore.getState().seguridad.cifrado).toBe(false);
+    expect(await enDisco(persistencia)).toContain(SECRETO);
+    await expect(store.cifrarConLlaveActual(new Uint8Array(1))).rejects.toThrow();
+  });
+
+  it('una pestaña abierta desde antes de cifrar no puede volver a dejar el proyecto en claro', async () => {
+    const vieja = await arrancar();
+    await vieja.store.hidratar();
+    vieja.useStore.getState().replaceProject(secreto());
+    await espera(450);
+    const otra = await arrancar();
+    await otra.store.hidratar();
+    await otra.useStore.getState().activarCifrado(FRASE);
+    vieja.useStore.getState().setName('Desde la pestaña vieja');
+    await espera(450);
+    expect(vieja.useStore.getState().guardado).toMatchObject({ estado: 'error', motivo: expect.stringContaining('otra pestaña ha cambiado el cifrado') });
+    expect(await enDisco(otra.persistencia)).not.toContain(SECRETO);
+  });
+
+  it('cifrar mientras se está escribiendo en claro acaba cifrado', async () => {
+    const { store, persistencia, useStore } = await arrancar();
+    await store.hidratar();
+    useStore.getState().replaceProject(secreto(8000));
+    store.programarGuardado(0);
+    await espera(1);
+    await useStore.getState().activarCifrado(FRASE);
+    useStore.getState().setStatus('H-3', 'mitigado');
+    await espera(900);
+    expect(await enDisco(persistencia)).not.toContain(SECRETO);
+    expect(useStore.getState().guardado.estado).toBe('guardado');
+  });
+
+  it('«Borrar todo» quita también el cifrado, y no vuelve a pedir la frase', async () => {
+    const { persistencia, useStore } = await cifrado();
+    useStore.getState().setName('algo pendiente');
+    useStore.getState().reset();
+    await espera(500);
+    expect(await enDisco(persistencia)).not.toMatch(/cifrado|SECRETO/);
+    const { store, useStore: otra } = await arrancar();
+    await store.hidratar();
+    expect(otra.getState().seguridad).toEqual({ estado: 'abierto', cifrado: false });
+    expect(useStore.getState().guardado.estado).toBe('guardado');
   });
 });

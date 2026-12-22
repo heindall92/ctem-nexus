@@ -77,7 +77,7 @@ export function ExposureLanes({ items, assets, onOpen }: { items: LaneItem[]; as
           <li key={r.assetId} className="lanes-grid group/lane border-t border-hairline">
             <div className="flex min-w-0 items-center gap-1.5 py-2 pr-3 text-[0.8125rem]">
               {r.asset?.criticality === 5 && <Crown className="size-3.5 shrink-0 text-accent" aria-label={c.crownJewel} />}
-              <span className="truncate font-medium" title={r.asset?.name ?? r.assetId}>{r.asset?.name ?? r.assetId}</span>
+              <span className="line-clamp-3 break-words font-medium leading-tight sm:line-clamp-1" title={r.asset?.name ?? r.assetId}>{r.asset?.name ?? r.assetId}</span>
               {r.asset?.internetExposed && <Globe className="size-3.5 shrink-0 text-ink-3" aria-label={L('Expuesto a Internet', 'Internet-facing')} />}
             </div>
             <div className="relative" style={{ height: Math.max(48, r.lanes * LANE + 12) }}>

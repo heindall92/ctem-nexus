@@ -22,7 +22,7 @@ export type Peticion =
   | { id: number; tipo: 'base'; parte: 'fin'; assets: Asset[]; edges: ManualEdge[] }
   | { id: number; tipo: 'parche'; longitud: number; cambios: [number, Finding][]; assets?: Asset[]; edges?: ManualEdge[] }
   | { id: number; tipo: 'calcular'; canal: string; profile: ProfileId; slaPolicy: SlaPolicy; fijados: string[] }
-  | { id: number; tipo: 'proyecto'; archivo: Blob }
+  | { id: number; tipo: 'proyecto'; archivo: Blob; /** Datos propios ya autenticados (AES-GCM): se leen tal cual, sin sanear. */ propio?: boolean }
   | { id: number; tipo: 'escaneo'; archivo: Blob; nombre: string };
 
 export type Lectura =
@@ -65,7 +65,7 @@ export async function atender(p: PeticionTarea, avisar: (pr: Progreso) => void =
   avisar({ fase: 'leyendo', hecho: 0, total: p.archivo.size });
   const t = await texto(p.archivo, p.tipo === 'escaneo' ? p.nombre : '');
   avisar({ fase: 'analizando', hecho: 0, total: t.length });
-  if (p.tipo === 'proyecto') return parseProject(t);
+  if (p.tipo === 'proyecto') return p.propio ? (JSON.parse(t) as Project) : parseProject(t);
   alAvanzar((hecho, total) => avisar({ fase: 'analizando', hecho, total }));
   try { return leerEscaneo(t, p.nombre); } finally { alAvanzar(null); }
 }

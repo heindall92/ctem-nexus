@@ -1,5 +1,5 @@
 // Tras `vite build --mode singlefile`: añade una CSP estricta con hashes del script y del estilo incrustados
-// y copia el HTML autocontenido a dist/ctem-nexus.html y a la raíz del repositorio (ctem-nexus.html).
+// (y otra, con sus propios ficheros, al index.html de GitHub Pages), y copia el HTML autocontenido a dist/ctem-nexus.html y a la raíz del repositorio (ctem-nexus.html).
 import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -33,6 +33,13 @@ const csp = [
   "object-src 'none'",
 ].join('; ');
 html = html.replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${csp}" />`);
+
+// La versión multiarchivo (GitHub Pages) lleva la misma política, con sus propios ficheros en vez de hashes.
+const indice = resolve(front, 'dist/index.html');
+const cspPages = csp.replace(/script-src [^;]*/, "script-src 'self'").replace(/style-src [^;]*/, "style-src 'self'").replace('font-src data:', "font-src 'self' data:").replace('img-src data:', "img-src 'self' data:");
+const pages = readFileSync(indice, 'utf8');
+if (/<script(?![^>]*\bsrc=)[^>]*>|<style\b/.test(pages)) throw new Error('index.html lleva código o estilos incrustados: su CSP no los admite');
+writeFileSync(indice, pages.replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${cspPages}" />`));
 
 const out = resolve(front, 'dist/ctem-nexus.html');
 mkdirSync(dirname(out), { recursive: true });

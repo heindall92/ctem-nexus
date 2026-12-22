@@ -11,6 +11,8 @@ import { PROFILE_IDS } from './constants';
 import type { IntelMeta } from './intel';
 import type { Asset, AssetType, Band, EngineResult, Finding, FindingKind, FindingSource, FindingStatus, ManualEdge, NetworkRange, ProfileId, RiskException, ScoredFinding, SlaPolicy } from './types';
 import { SLA_POLICY_IDS } from './constants';
+import { MAX_EXPORTACIONES, parseExportacion, type Exportacion } from './integridad';
+import { parseMapa, type MapaSeudonimos } from './seudonimos';
 
 export interface Project {
   format: 'ctem-nexus';
@@ -39,6 +41,10 @@ export interface Project {
   rosetta?: RosettaLinkData;
   /** Registro de intercambios con el ecosistema, del más reciente al más antiguo (máximo 50). */
   ecoLog?: EcoLog[];
+  /** Seudónimos usados en las copias para compartir. Nunca sale en ellas: solo en el proyecto completo. */
+  seudonimos?: MapaSeudonimos;
+  /** Ficheros exportados con su SHA-256, del más reciente al más antiguo (máximo 100). */
+  exportaciones?: Exportacion[];
 }
 
 export interface EnsLink { category: 'BÁSICA' | 'MEDIA' | 'ALTA'; levels: Record<string, string>; project: string; at: string }
@@ -89,6 +95,16 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /* ───────────── Utilidades seguras ───────────── */
 
+/** Texto de un valor de un fichero ajeno. `String()` no vale: un objeto con una propiedad `toString` lo hace fallar. */
+export const aTexto = (v: unknown): string =>
+  typeof v === 'string' ? v
+    : typeof v === 'number' || typeof v === 'boolean' ? String(v)
+      : Array.isArray(v) ? v.filter((x) => ['string', 'number', 'boolean'].includes(typeof x)).join(',')
+        : '';
+
+/** Tabla sin prototipo: buscar en ella «constructor» o «toString» no devuelve nada, como debe ser. */
+export const tabla = <T>(o: Record<string, T>): Record<string, T> => Object.assign(Object.create(null) as Record<string, T>, o);
+
 /** JSON.parse que nunca lanza y descarta claves peligrosas (__proto__, constructor, prototype). */
 export function safeJsonParse<T = unknown>(text: string): T | null {
   try {
@@ -98,10 +114,10 @@ export function safeJsonParse<T = unknown>(text: string): T | null {
   }
 }
 
-const str = (v: unknown, max = 300): string => (typeof v === 'string' ? v : v == null ? '' : String(v)).trim().slice(0, max);
+const str = (v: unknown, max = 300): string => aTexto(v).trim().slice(0, max);
 const num = (v: unknown): number | null => {
   if (v === null || v === undefined || v === '') return null;
-  const n = typeof v === 'number' ? v : Number(String(v).replace(',', '.'));
+  const n = typeof v === 'number' ? v : Number((aTexto(v) || 'x').replace(',', '.'));
   return Number.isFinite(n) ? n : null;
 };
 const bool = (v: unknown): boolean => {
@@ -367,6 +383,10 @@ export function parseProject(text: string): Project | null {
   const eco = arr('ecoLog').map((r) => ({ at: str(r.at, 10), tool: str(r.tool, 30), dir: r.dir === 'salida' ? 'salida' as const : 'entrada' as const, tipo: str(r.tipo, 30), detail: str(r.detail, 200) }))
     .filter((r) => DATE_RE.test(r.at) && ECO_LOG_TOOLS.includes(r.tool)).slice(0, MAX_ECO_LOG);
   if (eco.length) project.ecoLog = eco;
+  const seudonimos = parseMapa(data.seudonimos);
+  if (seudonimos.length) project.seudonimos = seudonimos;
+  const exportaciones = arr('exportaciones').map(parseExportacion).filter((x): x is Exportacion => !!x).slice(0, MAX_EXPORTACIONES);
+  if (exportaciones.length) project.exportaciones = exportaciones;
   return project;
 }
 

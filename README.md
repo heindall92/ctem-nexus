@@ -22,7 +22,7 @@
   <img alt="Tailwind CSS 4" src="https://img.shields.io/badge/Tailwind%20CSS-4-06B6D4?style=flat&logo=tailwindcss&logoColor=white"/>
   <img alt="FastAPI opcional" src="https://img.shields.io/badge/API-FastAPI%20(opcional)-009688?style=flat&logo=fastapi&logoColor=white"/>
   <img alt="Un solo HTML" src="https://img.shields.io/badge/un%20solo-HTML%20sin%20servidor-2E8B57?style=flat"/>
-  <img alt="Pruebas 100% OK" src="https://img.shields.io/badge/pruebas-Vitest%20230%20%C2%B7%20Pytest%2029%20%C2%B7%20e2e%20193-2E8B57?style=flat"/>
+  <img alt="Pruebas 100% OK" src="https://img.shields.io/badge/pruebas-Vitest%20264%20%C2%B7%20Pytest%2041%20%C2%B7%20e2e%20235-2E8B57?style=flat"/>
   <img alt="Ecosistema GRC" src="https://img.shields.io/badge/ecosistema-Rosetta%20%C2%B7%20KAIROS%20%C2%B7%20Studio%20%C2%B7%20AD%20Auditor-6D5DFC?style=flat"/>
   <img alt="Iconos Lucide" src="https://img.shields.io/badge/iconos-Lucide-F56565?style=flat&logo=lucide&logoColor=white"/>
 </p>
@@ -33,11 +33,17 @@
 
 ## <img src="docs/assets/icons/crosshair.svg" width="20" height="20" valign="middle"/> Qué problema resuelve
 
-Los escáneres devuelven cientos de CVE sin decir cuál importa hoy. CTEM-Nexus los cruza con la **explotación real** (CISA KEV, EPSS), la **criticidad de negocio** (también desde el BIA) y las **rutas de ataque** hacia los activos críticos, y devuelve un plan ordenado con plazos, tickets e informe para la dirección. Todo en un único HTML local: **ningún dato sale del equipo**.
+Los escáneres devuelven cientos de CVE sin decir cuál importa hoy. CTEM-Nexus los cruza con la **explotación real** (CISA KEV, EPSS), la **criticidad de negocio** (también desde el BIA) y las **rutas de ataque** hacia los activos críticos, y devuelve un plan ordenado con plazos, tickets e informe para la dirección. Todo en un único HTML local: **ningún dato sale del equipo**, y desde la 1.4.0 el proyecto se puede cifrar con una frase de paso.
 
 **Activo crítico** es el de criticidad 5: aquel cuyo compromiso pararía el negocio o expondría su información más sensible (el controlador de dominio, el ERP, la base de datos de clientes). Es el destino final de las rutas de ataque, y cuanto más cerca está un hallazgo de uno, más sube su prioridad.
 
 **Demo en vivo:** <https://heindall92.github.io/ctem-nexus/> (pulsa *Cargar datos de demo*). **Sin conexión:** descarga [`ctem-nexus.html`](ctem-nexus.html) y ábrelo con doble clic.
+
+**¿Es el auténtico?** Desde la 1.4.0, la CI firma de dónde sale cada release. Con la [CLI de GitHub](https://cli.github.com):
+
+```bash
+gh attestation verify ctem-nexus.html -R heindall92/ctem-nexus
+```
 
 <div align="center">
 
@@ -84,7 +90,7 @@ Los escáneres devuelven cientos de CVE sin decir cuál importa hoy. CTEM-Nexus 
       <td valign="top"><code>├─</code> <img src="docs/assets/icons/check-check.svg" width="16" height="16" alt="" valign="middle"/> <code>pruebas_calidad:</code><br><br>
         <img src="docs/assets/stack/vitest.svg" height="48" alt="Vitest">
         <img src="docs/assets/stack/pytest.svg" height="48" alt="Pytest"><br>
-        <sub><code>Vitest 230 pruebas · Pytest 29 pruebas · e2e 193 · axe-core 0 infracciones en 256 estados · carga con 50.000 hallazgos en la CI · Paridad exacta TS ↔ Python (golden-demo, 3 perfiles y 4 políticas de plazos)</code></sub>
+        <sub><code>Vitest 264 pruebas · Pytest 41 pruebas · e2e 235 · axe-core 0 infracciones en 312 estados · carga con 50.000 hallazgos en la CI · Paridad exacta TS ↔ Python (golden-demo, 3 perfiles y 4 políticas de plazos)</code></sub>
       </td>
       <td valign="top"><code>╰─</code> <img src="docs/assets/icons/shield-check.svg" width="16" height="16" alt="" valign="middle"/> <code>seguridad_privacidad:</code><br><br>
         <img src="docs/assets/stack/csp.svg" height="48" alt="CSP estricta"><br>
@@ -94,7 +100,7 @@ Los escáneres devuelven cientos de CVE sin decir cuál importa hoy. CTEM-Nexus 
   </tbody>
   <tfoot>
     <tr>
-      <td colspan="2"><code>version: 1.3.0&nbsp;&nbsp;·&nbsp;&nbsp;motor: TS + FastAPI&nbsp;&nbsp;·&nbsp;&nbsp;Gartner CTEM · MITRE ATT&amp;CK · ecosistema GRC&nbsp;&nbsp;·&nbsp;&nbsp;pruebas: Vitest 230 · Pytest 29 · e2e 193&nbsp;&nbsp;·&nbsp;&nbsp;licencia: GPLv2</code></td>
+      <td colspan="2"><code>version: 1.4.0&nbsp;&nbsp;·&nbsp;&nbsp;motor: TS + FastAPI&nbsp;&nbsp;·&nbsp;&nbsp;Gartner CTEM · MITRE ATT&amp;CK · ecosistema GRC&nbsp;&nbsp;·&nbsp;&nbsp;pruebas: Vitest 264 · Pytest 41 · e2e 235&nbsp;&nbsp;·&nbsp;&nbsp;licencia: GPLv2</code></td>
     </tr>
   </tfoot>
 </table>
@@ -150,9 +156,13 @@ Los pesos cambian con el perfil (OT/industrial, Banca) y los plazos con la categ
 ## <img src="docs/assets/icons/shield-check.svg" width="20" height="20" valign="middle"/> Privacidad y seguridad
 
 - **Local-first:** los escaneos, el proyecto y los ficheros del ecosistema se procesan en el navegador y se guardan en su almacenamiento local (IndexedDB, con almacenamiento persistente si el navegador lo concede). Las integraciones son por fichero: nada se envía a otra herramienta ni a ningún servidor.
+- **Cifrado con frase de paso (1.4.0):** lo guardado en el navegador y lo exportado (`.ctem`) con AES-256-GCM. Es opcional: sin frase, el proyecto se guarda legible, y la herramienta lo avisa en cuanto metes datos propios. Se bloquea a mano o tras 15 minutos sin uso. **Si pierdes la frase, nadie puede recuperar el contenido.**
+- **Copia para compartir (1.4.0):** el mismo análisis con equipos, IP, dominios y responsables cambiados por seudónimos, para pedir ayuda sin enseñar tu red, y la respuesta se traduce de vuelta. Es seudónima, no anónima.
+- **Integridad (1.4.0):** cada exportación se apunta con su SHA-256 (`sha256sum -c`) y el importador avisa si un proyecto se retocó.
+- **Hasta dónde llega todo esto**, y de quién no protege, en el [modelo de amenazas](docs/THREAT-MODEL.md).
 - **Ningún guardado falla en silencio:** junto al nombre del proyecto se ve «Guardado hace N s»; si el navegador no puede guardar (sin espacio, modo privado), aparece un aviso fijo con el motivo, «Reintentar» y «Exportar proyecto ahora».
 - **Cero dependencias externas en tiempo de ejecución:** Fuentes autoalojadas e incrustadas en base64; sin CDNs externos, sin Google Analytics y sin telemetría.
-- **Política de Seguridad de Contenido (CSP) estricta:** `default-src 'none'`, estilos y scripts autorizados exclusivamente por hash SHA-256, y conexiones limitadas a `localhost` para la API opcional.
+- **Política de Seguridad de Contenido (CSP) estricta:** `default-src 'none'`, estilos y scripts autorizados exclusivamente por hash SHA-256, y conexiones limitadas a `localhost` para la API opcional. Desde la 1.4.0, también en la versión web. La API pide un token que cambia en cada arranque.
 - **Protección contra inyección de fórmulas CSV:** Toda celda que comience por caracteres peligrosos (`=`, `+`, `-`, `@`, `\t`, `\r`) es neutralizada con apóstrofe inicial en la interfaz y en el backend.
 - **Análisis defensivo:** Sanitización de claves prohibidas (`__proto__`, `constructor`, `prototype`) al leer proyectos y exportaciones de BloodHound, y rechazo de XML con entidades o DTD (XXE, «billion laughs») con un tamaño máximo por fichero. Los secretos que detecta Trivy se registran por regla, fichero y línea, nunca por su valor. Política completa en [SECURITY.md](SECURITY.md).
 
@@ -184,8 +194,10 @@ CTEM-Nexus es el puente entre lo ofensivo y el GRC de un conjunto de herramienta
 | **Movilización, informes ejecutivos y tickets** | **Alcance, activos críticos y subredes** |
 | ![Mapa ATT&CK en oscuro](docs/screenshots/07-mapa-attack.png) | ![Simulación en oscuro](docs/screenshots/08-simulacion.png) |
 | **Mapa ATT&CK de exposición** | **¿Y si…? con el plan simulado** |
-| ![Ecosistema en oscuro](docs/screenshots/09-ecosistema.png) | |
-| **Ecosistema: intercambio con las herramientas hermanas** | |
+| ![Ecosistema en oscuro](docs/screenshots/09-ecosistema.png) | ![Copia para compartir en oscuro](docs/screenshots/10-copia-para-compartir.png) |
+| **Ecosistema: intercambio con las herramientas hermanas** | **Copia para compartir sin nombres reales** |
+| ![Protección en oscuro](docs/screenshots/11-proteccion.png) | ![Pantalla de bloqueo en oscuro](docs/screenshots/12-bloqueo.png) |
+| **Proyecto cifrado y huellas de lo exportado** | **Bloqueado: hace falta la frase** |
 
 <details>
 <summary><b>Modo claro y móvil</b></summary>
@@ -301,15 +313,16 @@ npm run guia         # capturas de la guía práctica
 cd backend && python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
 pytest
-uvicorn app.main:app --reload --port 8000   # Swagger en http://127.0.0.1:8000/docs
+python -m app       # escribe la dirección que abrir, con su token; solo escucha en 127.0.0.1
 
 # Navegador (Playwright): e2e y accesibilidad sobre el HTML autocontenido
 pip install -r tests/requirements.txt
 python tests/e2e_app.py && python tests/a11y_app.py
+pip install -r backend/requirements.txt && python tests/proteccion_app.py   # cifrado, integridad y API, desde fuera
 python tests/carga_app.py     # 50.000 hallazgos y 2.000 activos: tiempos y nada perdido
 ```
 
-Con la API arrancada, **Ajustes y datos › Motor de cálculo › Usar la API**. Si no responde, la app vuelve al motor local. Arquitectura y decisiones en [ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Con la API arrancada, abre la dirección que escribe y activa **Ajustes y datos › Motor de cálculo › Usar la API**. Si no responde, la app vuelve al motor local. Arquitectura y decisiones en [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ```
 ctem-nexus/
@@ -325,7 +338,8 @@ ctem-nexus/
 │   └── vite.config.ts
 ├── backend/
 │   ├── app/
-│   │   ├── main.py            # FastAPI + CORS local
+│   │   ├── main.py            # FastAPI + CORS local (se arranca con python -m app)
+│   │   ├── proteccion.py      # Token, Host, ritmo y tamaño de cada petición
 │   │   ├── models.py          # Modelos Pydantic v2 en camelCase
 │   │   ├── routers/           # scoping, discovery (Nmap XML/CSV), prioritization, validation, mobilization
 │   │   └── engine/            # prioritization.py (lógica idéntica al motor TS)
@@ -334,11 +348,12 @@ ctem-nexus/
 │   ├── golden-demo.json       # Fichero dorado para verificar paridad TS ↔ Python
 │   ├── samples/               # Ficheros de ejemplo de cada importador y del ecosistema
 │   └── schemas/               # Esquema JSON del sobre yrd-ecosistema
-├── ROADMAP.md · CHANGELOG.md · SECURITY.md · CONTRIBUTING.md
+├── ROADMAP.md · CHANGELOG.md · SECURITY.md · CONTRIBUTING.md · NOTICE
 ├── docs/
 │   ├── GUIA.md                # De un Nmap a un plan de remediación con SLA
 │   ├── ECOSISTEMA.md          # Intercambio con las herramientas hermanas
 │   ├── ARCHITECTURE.md        # Documentación de arquitectura
+│   ├── THREAT-MODEL.md        # Qué protege, de quién y de quién no; formato .ctem
 │   ├── SCORING.md             # Especificación matemática del cálculo de riesgo
 │   ├── screenshots/ · guia/   # Capturas de la interfaz y de la guía
 │   └── assets/                # Iconos Lucide, insignias del stack y cabecera del README (readme/)
@@ -347,10 +362,11 @@ ctem-nexus/
 
 ## <img src="docs/assets/icons/check-check.svg" width="20" height="20" valign="middle"/> Calidad y pruebas
 
-- **Motor TypeScript:** 230 pruebas con Vitest: fórmula y grafo, importadores con casos hostiles (ZAP, Burp con su DTD inerte, PingCastle y Certipy incluidos), validación ofensiva y *retest*, deduplicación, KEV/EPSS, perfiles y políticas de plazos, riesgo aceptado, ATT&CK y capa de Navigator, simulación, SLA, exportaciones, ecosistema (sobre común, KAIROS con dependencias, ENS AD Auditor, Studio, Rosetta de ida y vuelta, Norvik, MCP-Shield con su sobre hostil y los sobres `bia`, `soa` y `hallazgos` de las herramientas hermanas, que dan exactamente el mismo resultado que sus ficheros nativos), correspondencias sin texto ISO, diccionarios ES/EN, guardado en IndexedDB (migración, cuota agotada, sin almacenamiento), análisis XML por partes, copia del proyecto en el Worker con parches y respuestas en trozos, plan «¿Y si…?» incremental idéntico al anterior en 300 grafos, agrupación por CVE, grafo resumido, exportación por partes y coherencia del repositorio.
-- **Motor Python y API:** 29 pruebas con Pytest: endpoints, Nmap multipart, XML con entidades, fórmulas CSV, paridad con el fichero dorado en los tres perfiles y las cuatro políticas de plazos, y validación de los sobres de ejemplo (también `bia`, `soa` y los `hallazgos` de ENS AD Auditor y MCP-Shield) contra el esquema JSON, que rechaza datos imposibles.
+- **Motor TypeScript:** 264 pruebas con Vitest: fórmula y grafo, importadores con casos hostiles (ZAP, Burp con su DTD inerte, PingCastle y Certipy incluidos), validación ofensiva y *retest*, deduplicación, KEV/EPSS, perfiles y políticas de plazos, riesgo aceptado, ATT&CK y capa de Navigator, simulación, SLA, exportaciones, ecosistema (sobre común, KAIROS con dependencias, ENS AD Auditor, Studio, Rosetta de ida y vuelta, Norvik, MCP-Shield con su sobre hostil y los sobres `bia`, `soa` y `hallazgos` de las herramientas hermanas, que dan exactamente el mismo resultado que sus ficheros nativos), correspondencias sin texto ISO, diccionarios ES/EN, guardado en IndexedDB (migración, cuota agotada, sin almacenamiento), análisis XML por partes, copia del proyecto en el Worker con parches y respuestas en trozos, plan «¿Y si…?» incremental idéntico al anterior en 300 grafos, agrupación por CVE, grafo resumido, exportación por partes, cifrado, seudónimos, huellas, propiedades de todos los importadores con ficheros rotos generados al azar y coherencia del repositorio.
+- **Motor Python y API:** 41 pruebas con Pytest: endpoints, puerta de la API (token, `Host`, ritmo y tamaño), XML con entidades también en UTF-16, Nmap multipart, fórmulas CSV, paridad con el fichero dorado en los tres perfiles y las cuatro políticas de plazos, y validación de los sobres de ejemplo (también `bia`, `soa` y los `hallazgos` de ENS AD Auditor y MCP-Shield) contra el esquema JSON, que rechaza datos imposibles.
 - **Navegador (e2e):** 193 comprobaciones con Playwright sobre el HTML autocontenido: CSP, red bloqueada, todas las vistas e importadores (también ZAP, Burp, PingCastle y Certipy), validación registrada y *retest*, grafo, simulación, informe en PDF, Jira y GitHub validados, vista Ecosistema con los seis importadores, los sobres de KAIROS, Studio, ENS AD Auditor y MCP-Shield y las cuatro exportaciones, ficheros de ejemplo descargables, inglés completo en 18 pantallas, móvil sin recortes, guardado en IndexedDB que sobrevive a recargar con 6.000 hallazgos y avisa sin espacio, y un Nessus de 81 MB que se cancela, se resume, se agrupa y se importa sin bloquear la página (tablas virtualizadas con `aria-rowcount` y agrupación por CVE con teclado).
-- **Accesibilidad:** axe-core (WCAG 2.2 A/AA) en 256 estados (vistas, diálogos, formularios de validación y aceptación, vistas previas de importación, avisos de guardado, Priorización agrupada, grafo resumido y resumen previo de un escaneo enorme, ayuda y búsqueda; claro y oscuro; 1440 y 390 px) y barrido de contraste propio: **0 infracciones**.
+- **Protección (e2e):** 42 comprobaciones más hechas desde fuera: IndexedDB volcado en crudo, el `.ctem` descifrado con Python, `sha256sum -c`, bloqueo por inactividad, arrastrar y soltar, la API arrancada de verdad y `dist/` servido por HTTP como en Pages.
+- **Accesibilidad:** axe-core (WCAG 2.2 A/AA) en 312 estados (vistas, diálogos, formularios de validación y aceptación, vistas previas de importación, avisos de guardado, Priorización agrupada, grafo resumido y resumen previo de un escaneo enorme, ayuda y búsqueda; claro y oscuro; 1440 y 390 px) y barrido de contraste propio: **0 infracciones**.
 - **Carga (CI, 1.3.0):** un proyecto sintético de 50.000 hallazgos y 2.000 activos se importa, se calcula, se recorre vista a vista, se recarga y se exporta sin perder nada (`tests/carga_app.py`). En un portátil, cada vista se pinta en menos de 150 ms y ninguna tarea bloquea la página mucho más de 100 ms; importar, guardar y exportar no la bloquean nada. Las cifras de cada ejecución quedan en el resumen de la CI.
 - **Lighthouse 12** (con gzip, como en Pages; mediana de tres pasadas en la 1.0.0): rendimiento **96** · accesibilidad 100 · buenas prácticas 100 · SEO 100. Las vistas se cargan bajo demanda; el HTML autocontenido, que lo lleva todo en un fichero, da 94.
 
@@ -363,16 +379,18 @@ ctem-nexus/
 - Las técnicas ATT&CK se infieren por heurística (guía, título y CVE) sobre un catálogo de 53 técnicas Enterprise v14 (AD CS, DCSync y GPO incluidas); el analista puede fijarlas a mano en cada hallazgo.
 - El motor de puntuación no cambia con el tema ni con el idioma. La fórmula publicada en este README es la del código.
 
+- El cifrado protege lo guardado y lo exportado, no un equipo ya comprometido con el proyecto abierto. Las pruebas de navegador corren en Chromium; Firefox y Safari no se han probado.
+- El `ctem-nexus.html` abierto con doble clic no puede usar la API: hay que abrir la dirección que escribe `python -m app`.
 - Los plazos por categoría ENS son una propuesta orientativa: el ENS no fija días. Puedes volver a la política estándar en un clic.
 - Norvik (escritorio) aún no exporta el sobre de responsables; el contrato está publicado y se acepta un CSV equivalente.
 
 ## <img src="docs/assets/icons/route.svg" width="20" height="20" valign="middle"/> Hoja de ruta
 
-Las fases 0 a 8 están cerradas: de la higiene del repositorio a la 1.3.0, que guarda en IndexedDB y va fluida con 50.000 hallazgos. Lo que viene, hasta la 2.0 (cifrado, grafo exacto, CVSS 4.0 y SSVC, superficie externa, validación y detección, gobierno y riesgo en euros), está en [ROADMAP.md](ROADMAP.md); los cambios de cada versión, en [CHANGELOG.md](CHANGELOG.md), y cómo colaborar, en [CONTRIBUTING.md](CONTRIBUTING.md).
+Las fases 0 a 9 están cerradas: de la higiene del repositorio a la 1.4.0, que cifra el proyecto y firma las entregas. Lo que viene, hasta la 2.0 (grafo exacto, CVSS 4.0 y SSVC, superficie externa, validación y detección, gobierno y riesgo en euros), está en [ROADMAP.md](ROADMAP.md); los cambios de cada versión, en [CHANGELOG.md](CHANGELOG.md), y cómo colaborar, en [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licencia e independencia
 
-Distribuido bajo la licencia [GPL-2.0](LICENSE).
+Distribuido bajo la licencia [GPL-2.0](LICENSE). El código de terceros adaptado está en [NOTICE](NOTICE).
 
 **Independencia.** CTEM-Nexus es un proyecto personal de código abierto. No está afiliado a Gartner, MITRE, CISA, FIRST, ISO, IEC, el CCN ni a ninguna entidad de certificación, ni cuenta con su respaldo. CTEM es un marco publicado por Gartner; CVSS y EPSS son de FIRST y el catálogo KEV, de CISA; ATT&CK es una marca de MITRE. De las normas ISO solo se citan números de control. Los datos del ejemplo son ficticios y usan rangos de documentación (RFC 5737).
 

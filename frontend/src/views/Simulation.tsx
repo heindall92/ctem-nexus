@@ -11,7 +11,8 @@ import { pathsBrokenBy, rutasRotasPorSolo } from '../engine/impact';
 import { fixPlan, simulate } from '../engine/simulate';
 import { useL } from '../i18n';
 import { calcularEnSegundoPlano, UMBRAL_WORKER, useResult } from '../lib/analysis';
-import { download, stamp } from '../lib/download';
+import { stamp } from '../lib/download';
+import { exportar } from '../lib/exportar';
 import { BAND_COLOR, locale, n1, plural } from '../lib/format';
 import type { EngineResult } from '../engine/types';
 import { useStore } from '../store/store';
@@ -82,7 +83,7 @@ export function Simulation() {
       ...plan.steps.map((st, i) => `${i + 1}. ${st.ids.map((id) => `${id} · ${fById.get(id)?.title ?? id}`).join(' + ')} — ${st.newlyBroken ? L(`rompe ${st.newlyBroken} (acumuladas ${st.cumulativeBroken}/${plan.totalPaths})`, `breaks ${st.newlyBroken} (cumulative ${st.cumulativeBroken}/${plan.totalPaths})`) : L(`puntuación ${n1(st.score)}`, `score ${n1(st.score)}`)}`),
       '', plan.unbreakable ? L(`${plan.unbreakable} rutas dependen de aristas manuales: no se cortan corrigiendo hallazgos.`, `${plan.unbreakable} paths depend on manual edges: fixing findings does not cut them.`) : '',
     ];
-    download(`plan-correccion-${stamp()}.md`, lines.join('\n'), 'text/markdown;charset=utf-8');
+    exportar(`plan-correccion-${stamp()}.md`, lines.join('\n'), 'text/markdown;charset=utf-8');
     notify(L('Plan exportado en Markdown.', 'Plan exported as Markdown.'));
   };
 

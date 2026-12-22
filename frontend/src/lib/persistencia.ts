@@ -10,6 +10,8 @@ export const DB_NOMBRE = 'ctem-nexus';
 export const DB_VERSION = 1;
 const ALMACEN = 'datos';
 const CLAVE_PROYECTO = 'proyecto';
+/** Sal de la llave con la que está cifrado el proyecto. No existe si está en claro. */
+const CLAVE_MARCA = 'marca';
 
 /** Dónde vive el proyecto: IndexedDB (normal), localStorage (navegador sin IndexedDB) o memoria (nada persiste). */
 export type Almacen = 'indexeddb' | 'local' | 'memoria';
@@ -75,8 +77,37 @@ function operacion<T>(modo: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRe
 }
 
 export const leerProyecto = (): Promise<unknown> => operacion<unknown>('readonly', (s) => s.get(CLAVE_PROYECTO)).then((v) => v ?? null);
-export const escribirProyecto = (proyecto: unknown): Promise<void> => operacion<void>('readwrite', (s) => s.put(proyecto, CLAVE_PROYECTO));
-export const borrarProyecto = (): Promise<void> => operacion<void>('readwrite', (s) => s.delete(CLAVE_PROYECTO));
+
+/** Otra pestaña ha activado, quitado o cambiado el cifrado: escribir desde esta desharía ese cambio. */
+export class ErrorOtraLlave extends Error {
+  constructor() { super('otra llave'); this.name = 'ErrorOtraLlave'; }
+}
+
+/**
+ * Escribe el proyecto y, en la misma transacción, la sal de su llave (`marca`, null si va en claro). Con `esperada`
+ * comprueba antes que nadie haya cambiado el cifrado: una pestaña abierta desde antes de cifrar no puede volver a
+ * dejar el proyecto en claro.
+ */
+export function escribirProyecto(proyecto: unknown, marca: string | null = null, esperada?: string | null): Promise<void> {
+  return abrir().then((db) => new Promise<void>((ok, ko) => {
+    const tx = db.transaction(ALMACEN, 'readwrite');
+    const s = tx.objectStore(ALMACEN);
+    let fallo: unknown = null;
+    const actual = s.get(CLAVE_MARCA);
+    actual.onsuccess = () => {
+      try {
+        if (esperada !== undefined && ((actual.result as string | undefined) ?? null) !== esperada) throw new ErrorOtraLlave();
+        s.put(proyecto, CLAVE_PROYECTO);
+        if (marca === null) s.delete(CLAVE_MARCA); else s.put(marca, CLAVE_MARCA);
+      } catch (e) { fallo = e; tx.abort(); }
+    };
+    tx.oncomplete = () => ok();
+    tx.onerror = () => ko(fallo ?? tx.error ?? new Error('Error de IndexedDB'));
+    tx.onabort = () => ko(fallo ?? tx.error ?? new Error('Transacción cancelada'));
+  }));
+}
+
+export const borrarProyecto = (): Promise<void> => operacion<void>('readwrite', (s) => { s.delete(CLAVE_MARCA); s.delete(CLAVE_PROYECTO); });
 
 /** Explicación de un fallo de guardado, sin jerga. */
 export function motivoDe(e: unknown, lang: 'es' | 'en' = 'es'): string {
@@ -84,6 +115,9 @@ export function motivoDe(e: unknown, lang: 'es' | 'en' = 'es'): string {
   const msg = (e as { message?: string } | null)?.message ?? String(e ?? '');
   if (nombre === 'QuotaExceededError' || /quota/i.test(msg)) {
     return lang === 'en' ? 'the browser has no storage space left for this site' : 'el navegador no tiene más espacio para esta web';
+  }
+  if (nombre === 'ErrorOtraLlave') {
+    return lang === 'en' ? 'another tab has changed this project’s encryption. Export your changes from here and reload' : 'otra pestaña ha cambiado el cifrado de este proyecto. Exporta desde aquí tus cambios y recarga';
   }
   if (/no disponible|not available/i.test(msg)) {
     return lang === 'en' ? 'this browser does not allow saving data here (private mode or blocked storage)' : 'este navegador no permite guardar datos aquí (modo privado o almacenamiento bloqueado)';

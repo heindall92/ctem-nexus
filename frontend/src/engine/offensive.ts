@@ -5,7 +5,7 @@
  * Entrada hostil: JSON sin claves de prototipo, XML sin entidades (la DTD inerte de Burp, que solo declara elementos, se
  * retira antes de analizar), textos recortados y sin HTML, y nunca se guardan peticiones ni respuestas completas: pueden
  * llevar cookies, tokens o contraseñas. */
-import { safeJsonParse } from './io';
+import { aTexto, safeJsonParse, tabla } from './io';
 import { isPrivateIp } from './nmap';
 import type { ScanHost, ScanItem, ScanParse } from './scanners';
 import type { AssetType, FindingKind } from './types';
@@ -13,7 +13,7 @@ import { child, childrenOf, descendants, parseXml, textOf } from './xml';
 
 /** Mismo tope de seguridad que los escáneres (ver MAX_ITEMS en scanners.ts); lo que sobra va a `truncated`. */
 const MAX_ITEMS = 250_000;
-const clip = (s: unknown, max = 300) => (typeof s === 'string' ? s : s == null ? '' : String(s)).replace(/\s+/g, ' ').trim().slice(0, max);
+const clip = (s: unknown, max = 300) => aTexto(s).replace(/\s+/g, ' ').trim().slice(0, max);
 /** Quita etiquetas HTML y entidades básicas de las descripciones de ZAP y Burp. */
 export const stripHtml = (s: unknown, max = 600) => clip(clip(s, 20000).replace(/<[^>]*>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&'), max);
 const num = (v: unknown): number | null => {
@@ -103,7 +103,7 @@ export function stripInertDoctype(xml: string): string {
   return xml.replace(/<!DOCTYPE\s+issues\s*\[[\s\S]*?\]\s*>/i, '');
 }
 
-const BURP_SEV: Record<string, number> = { high: 8, medium: 5.5, low: 3 };
+const BURP_SEV: Record<string, number> = tabla({ high: 8, medium: 5.5, low: 3 });
 
 export function parseBurp(xml: string): ScanParse {
   const doc = parseXml(stripInertDoctype(xml));

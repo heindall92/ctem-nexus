@@ -67,7 +67,7 @@ def main():
     cifras = {"hallazgos": HALLAZGOS, "activos": ACTIVOS, "mb": round(fichero.stat().st_size / 1048576, 1)}
     print(f"Carga · {HALLAZGOS:,} hallazgos y {ACTIVOS:,} activos ({cifras['mb']} MB)".replace(",", "."))
     with sync_playwright() as p:
-        b = p.chromium.launch()
+        b = p.chromium.launch(executable_path=os.environ.get("PW_CHROMIUM") or None)
         # Sin reloj fijo (a diferencia del e2e): aquí se mide el tiempo de verdad.
         ctx = b.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce", accept_downloads=True)
         ctx.add_init_script(LARGAS)
