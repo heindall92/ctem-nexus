@@ -3,7 +3,7 @@
  * El usuario descarga los ficheros oficiales y los importa: la app nunca los pide por red. Se guardan la versión y la
  * fecha del catálogo usado para que el informe diga con qué datos se priorizó. KEV solo añade marcas (un hallazgo que el
  * analista marcó como KEV no se desmarca); EPSS se actualiza con el valor más alto de los CVE del hallazgo. */
-import { safeJsonParse } from './io';
+import { aTexto, safeJsonParse } from './io';
 import type { Finding } from './types';
 
 const CVE_ONE = /^CVE-\d{4}-\d{4,7}$/;
@@ -29,7 +29,7 @@ export interface IntelMeta {
   epss?: { model: string; scoreDate: string; count: number; importedAt: string };
 }
 
-const s = (v: unknown, max = 200) => (typeof v === 'string' ? v : v == null ? '' : String(v)).trim().slice(0, max);
+const s = (v: unknown, max = 200) => aTexto(v).trim().slice(0, max);
 
 export function parseKev(text: string): KevCatalog {
   const data = safeJsonParse<Record<string, unknown>>(text);

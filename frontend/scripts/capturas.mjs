@@ -51,6 +51,9 @@ const shots = [
   ['07-mapa-attack.png', 'Mapa ATT&CK'],
   ['08-simulacion.png', 'simulacion'],
   ['09-ecosistema.png', 'Ecosistema'],
+  ['10-copia-para-compartir.png', 'copia'],
+  ['11-proteccion.png', 'proteccion'],
+  ['12-bloqueo.png', 'bloqueo'],
 ];
 
 const browser = await chromium.launch({ executablePath: findChrome() });
@@ -85,12 +88,31 @@ async function runSet({ width, height, theme, prefix, mobile }) {
     } else if (target === 'simulacion') {
       await go('¿Y si…?');
       await page.getByRole('button', { name: 'Simular el plan' }).click();
+    } else if (target === 'copia') {
+      await go('Ajustes y datos');
+      await page.getByRole('button', { name: 'Copia para compartir…' }).click();
+      await page.getByTestId('muestra-seudonimos').locator('li').first().waitFor();
+    } else if (target === 'proteccion') {
+      // Con una exportación hecha y el proyecto cifrado, como quedaría en uso.
+      const bajada = page.waitForEvent('download');
+      await page.getByRole('button', { name: 'Proyecto .json' }).click();
+      await bajada;
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: 'Cifrar este proyecto' }).click();
+      await page.getByRole('button', { name: 'Generar una' }).click();
+      await page.getByRole('dialog').getByRole('checkbox').check();
+      await page.getByRole('button', { name: 'Cifrar el proyecto' }).click();
+      await page.getByRole('dialog').waitFor({ state: 'hidden' });
+    } else if (target === 'bloqueo') {
+      await page.getByRole('button', { name: 'Bloquear ahora' }).first().click();
+      await page.getByTestId('bloqueo').waitFor();
     } else if (target) {
       await go(target);
     }
-    for (const b of await page.getByRole('button', { name: 'Ocultar aviso' }).all()) await b.click().catch(() => {});
-    for (const b of await page.getByRole('button', { name: 'Cerrar aviso' }).all()) await b.click().catch(() => {});
-    await page.locator('#contenido').evaluate((el) => el.scrollTo(0, 0));
+    for (const b of await page.getByRole('button', { name: 'Ocultar aviso' }).all()) await b.click({ timeout: 1000 }).catch(() => {});  // bajo un diálogo no se pueden pulsar
+    for (const b of await page.getByRole('button', { name: 'Cerrar aviso' }).all()) await b.click({ timeout: 1000 }).catch(() => {});  // bajo un diálogo no se pueden pulsar
+    if (target === 'proteccion') await page.getByTestId('proteccion').evaluate((el) => { el.style.scrollMarginTop = '88px'; el.scrollIntoView({ block: 'start' }); });
+    else if (target !== 'bloqueo') await page.locator('#contenido').evaluate((el) => el.scrollTo(0, 0));
     await page.waitForTimeout(350);
     const name = prefix ? `${prefix}-${file}` : file;
     await page.screenshot({ path: join(outDir, name) });
@@ -100,10 +122,12 @@ async function runSet({ width, height, theme, prefix, mobile }) {
   await page.close();
 }
 
-await runSet({ width: 1440, height: 900, theme: 'dark', prefix: '', mobile: false });
-await runSet({ width: 1440, height: 900, theme: 'light', prefix: 'claro', mobile: false });
-await runSet({ width: 390, height: 844, theme: 'dark', prefix: 'movil', mobile: true });
-await runSet({ width: 390, height: 844, theme: 'light', prefix: 'movil-claro', mobile: true });
+await Promise.all([
+  runSet({ width: 1440, height: 900, theme: 'dark', prefix: '', mobile: false }),
+  runSet({ width: 1440, height: 900, theme: 'light', prefix: 'claro', mobile: false }),
+  runSet({ width: 390, height: 844, theme: 'dark', prefix: 'movil', mobile: true }),
+  runSet({ width: 390, height: 844, theme: 'light', prefix: 'movil-claro', mobile: true }),
+]);
 
 // Informe ejecutivo de ejemplo en PDF (A4, tal como sale al imprimir desde Movilización).
 {

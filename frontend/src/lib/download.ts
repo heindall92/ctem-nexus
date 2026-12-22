@@ -1,15 +1,11 @@
 /* Descargas locales (Blob + enlace temporal): no sale nada del equipo. */
-export function download(filename: string, content: string, mime = 'text/plain;charset=utf-8'): void {
-  const bom = mime.startsWith('text/csv') ? '\uFEFF' : '';
-  const url = URL.createObjectURL(new Blob([bom + content], { type: mime }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.rel = 'noopener';
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+/** Texto como Blob. Los CSV llevan BOM para que Excel reconozca las tildes. */
+export const comoBlob = (content: string, mime = 'text/plain;charset=utf-8'): Blob => new Blob([(mime.startsWith('text/csv') ? '\uFEFF' : '') + content], { type: mime });
+
+/** Descarga sin apuntarla en el registro: solo para plantillas y ficheros de ejemplo. Lo demás, lib/exportar.ts. */
+export function download(filename: string, content: string, mime?: string): void {
+  downloadBlob(filename, comoBlob(content, mime));
 }
 
 export function readFile(file: File, maxBytes = 10 * 1024 * 1024): Promise<string> {
@@ -19,7 +15,6 @@ export function readFile(file: File, maxBytes = 10 * 1024 * 1024): Promise<strin
 
 export const stamp = () => new Date().toISOString().slice(0, 10);
 
-/** Descarga un Blob ya hecho (para ficheros grandes generados por partes). */
 export function downloadBlob(filename: string, blob: Blob): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

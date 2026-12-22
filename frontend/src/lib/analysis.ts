@@ -7,7 +7,8 @@ import type { Asset, EngineInput, EngineResult, Finding, ManualEdge } from '../e
 import { cambiosEntre, recomponer, TROZO, type Respuesta } from '../engine/tareas';
 import { simulate } from '../engine/simulate';
 import MotorWorker from '../engine/tareas.worker?worker&inline';
-import { useStore } from '../store/store';
+import { pedirApi } from './api';
+import { alBloquear, useStore } from '../store/store';
 
 export type EngineStatus = { mode: 'local' } | { mode: 'api' } | { mode: 'fallback'; reason: string } | { mode: 'loading' } | { mode: 'calculando' };
 
@@ -49,6 +50,15 @@ function obtener(): Worker | null {
   return worker;
 }
 
+/** Al bloquear, la copia del proyecto que guarda el Worker desaparece con él. */
+alBloquear(() => {
+  worker?.terminate();
+  worker = null;
+  enviado = { findings: null, assets: null, edges: null };
+  for (const p of esperando.values()) p.fin(null);
+  esperando.clear();
+});
+
 /** Pone al día la copia del Worker: entera y en trozos si es otra lista, o solo lo que ha cambiado. */
 async function sincronizar(w: Worker, input: EngineInput): Promise<void> {
   const edges = input.edges ?? [];
@@ -65,7 +75,7 @@ async function sincronizar(w: Worker, input: EngineInput): Promise<void> {
     }
     w.postMessage({ id: 0, tipo: 'base', parte: 'fin', assets: input.assets, edges });
   }
-  enviado = { findings: input.findings, assets: input.assets, edges };
+  if (worker === w) enviado = { findings: input.findings, assets: input.assets, edges };
 }
 
 /**
@@ -80,6 +90,7 @@ export function calcularEnSegundoPlano(input: EngineInput, canal = 'analisis', f
     const w = obtener();
     if (!w) { resultado = Promise.resolve(simulate(input, fijados)); return; }
     await sincronizar(w, input);
+    if (worker !== w) return;   // bloqueado o caído mientras se enviaba
     const id = ++peticiones;
     resultado = new Promise((ok) => esperando.set(id, { fin: ok, trozos: [] }));
     w.postMessage({ id, tipo: 'calcular', canal, profile: input.profile ?? 'defecto', slaPolicy: input.slaPolicy ?? 'estandar', fijados });
@@ -97,8 +108,9 @@ export async function pingApi(url: string): Promise<{ ok: boolean; detail: strin
   try {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), 2500);
-    const r = await fetch(`${url.replace(/\/+$/, '')}/health`, { signal: ctrl.signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
+    const r = await pedirApi(url, '/health', { signal: ctrl.signal });
     clearTimeout(t);
+    if (r.status === 401) return { ok: false, detail: formatLang() === 'en' ? 'The API is running but rejects the token' : 'La API está en marcha, pero no acepta el token' };
     if (!r.ok) return { ok: false, detail: `HTTP ${r.status}` };
     const body = (await r.json()) as { version?: string; engine?: string };
     return { ok: true, detail: `API ${body.version ?? ''} · ${formatLang() === 'en' ? 'engine' : 'motor'} ${body.engine ?? ''}`.trim() };
@@ -138,8 +150,8 @@ export function useAnalysis(): { result: EngineResult; status: EngineStatus } {
     const ctrl = new AbortController();
     const t = setTimeout(async () => {
       try {
-        const r = await fetch(`${apiUrl.replace(/\/+$/, '')}/api/v1/prioritize`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input), signal: ctrl.signal, credentials: 'omit', referrerPolicy: 'no-referrer',
+        const r = await pedirApi(apiUrl, '/api/v1/prioritize', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input), signal: ctrl.signal,
         });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         setRemote({ input, result: (await r.json()) as EngineResult });

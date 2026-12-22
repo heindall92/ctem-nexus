@@ -15,6 +15,7 @@ cd backend && python -m venv .venv && . .venv/bin/activate && pip install -r req
 - **El motor no toca el DOM** (`frontend/src/engine/`). Si cambias la fórmula de priorización, cambia también `backend/app/engine/prioritization.py`, regenera el fichero dorado con `npm run golden` y comprueba `pytest`. La paridad TS ↔ Python es obligatoria.
 - **Sin peticiones a terceros**: el HTML autocontenido no puede cargar nada externo.
 - **Iconos solo de [Lucide](https://lucide.dev).**
+- **Todo lo que se descarga pasa por `lib/exportar.ts`**, que apunta su huella, y toda petición a la API, por `lib/api.ts`. Si cambias algo que afecte a la protección, actualiza `docs/THREAT-MODEL.md` y `tests/proteccion_app.py`.
 - **Accesibilidad WCAG 2.2 AA**: contraste ≥ 4,5:1, foco visible y movimiento reducido respetado.
 - **Datos de ejemplo ficticios**: usa rangos de documentación (RFC 5737: `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`) y nunca datos de clientes reales.
 - **Versión**: se cambia solo en `frontend/package.json`, `backend/app/__init__.py`, el pie del README y `CHANGELOG.md`. Una prueba comprueba que coinciden.

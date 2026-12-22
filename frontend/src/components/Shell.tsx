@@ -12,6 +12,7 @@ import {
   Layers,
   LayoutDashboard,
   ListChecks,
+  Lock,
   Moon,
   MoreHorizontal,
   Palette,
@@ -38,6 +39,7 @@ import { useStore, type View } from '../store/store';
 import { exportarProyecto } from '../lib/exportar';
 import { SPRING } from './ui';
 import { AvisoCalculo, AvisoGuardado, EstadoGuardadoLinea } from './Guardado';
+import { AvisoCifrado } from './AvisoCifrado';
 
 const NAV: Array<{ view: View; icon: ReactNode }> = [
   { view: 'panel', icon: <LayoutDashboard /> },
@@ -61,7 +63,7 @@ function Avatar({ name, icon = 'size-4' }: { name: string; icon?: string }) {
   return ini ? <>{ini}</> : <User className={icon} aria-hidden />;
 }
 
-function LangSwitch() {
+export function LangSwitch() {
   const lang = useStore((s) => s.lang);
   const setLang = useStore((s) => s.setLang);
   // Activa: superficie elevada y texto de máximo contraste (el acento sobre su propio tinte no llega a 4,5:1).
@@ -75,7 +77,7 @@ function LangSwitch() {
   );
 }
 
-function ThemeSwitch() {
+export function ThemeSwitch() {
   const theme = useStore((s) => s.theme);
   const setTheme = useStore((s) => s.setTheme);
   const lang = useStore((s) => s.lang);
@@ -546,6 +548,7 @@ function UserMenu({
   const setView = useStore((s) => s.setView);
   const setHelpOpen = useStore((s) => s.setHelpOpen);
   const project = useStore((s) => s.project);
+  const cifrado = useStore((s) => s.seguridad.cifrado);
   const notify = useStore((s) => s.notify);
   const profile = useStore((s) => s.settings.profile);
   const nombre = profile?.nombre?.trim() ?? '';
@@ -666,6 +669,7 @@ function UserMenu({
       <MenuRow icon={<HelpCircle className="size-4" />} label={t.help} onClick={() => { onClose(); setHelpOpen(true); }} />
       <div className="my-1 h-px bg-hairline" />
       <MenuRow icon={<Compass className="size-4" />} label={t.scopeShort} onClick={() => { onClose(); setView('alcance'); }} />
+      {cifrado && <MenuRow icon={<Lock className="size-4" />} label={lang === 'en' ? 'Lock now' : 'Bloquear ahora'} onClick={() => { onClose(); void useStore.getState().bloquear(); }} />}
       <MenuRow icon={<Download className="size-4" />} label={t.export} onClick={() => { onClose(); void exportarProyecto(project).then(() => notify(t.exported)); }} />
     </motion.div>,
     document.body
@@ -764,7 +768,7 @@ export function TopBar({ title, actions }: { title: string; subtitle?: ReactNode
       </header>
     </div>
     {/* El aviso de datos de ejemplo se desplaza con el contenido: fijo arriba ocupaba demasiado en móvil. */}
-    <div className="no-print mx-auto w-full max-w-[1280px] px-3 sm:px-6"><AvisoGuardado /><AvisoCalculo /><DemoBanner /></div>
+    <div className="no-print mx-auto w-full max-w-[1280px] px-3 sm:px-6"><AvisoGuardado /><AvisoCifrado /><AvisoCalculo /><DemoBanner /></div>
     </>
   );
 }
@@ -888,7 +892,8 @@ function useDialogFocus(open: boolean, onClose: () => void, target: React.RefObj
   useEffect(() => {
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
-    requestAnimationFrame(() => target.current?.focus({ preventScroll: true }));
+    // [data-foco]: el campo en el que se empieza a escribir (la frase de paso).
+    requestAnimationFrame(() => (target.current?.querySelector<HTMLElement>('[data-foco]') ?? target.current)?.focus({ preventScroll: true }));
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') close.current(); };
     window.addEventListener('keydown', esc);
     return () => { window.removeEventListener('keydown', esc); prev?.focus?.({ preventScroll: true }); };

@@ -23,8 +23,8 @@ al BIA (KAIROS) y a la formación (ARGOS) sin copiar datos a mano y sin que nada
 | 1.1.0 ✓ | 6 · Validación ofensiva | ZAP, Burp, PingCastle y Certipy; evidencias de explotación y ciclo de *retest* |
 | 1.2.0 ✓ | 7 · Ecosistema 2 | Las herramientas hermanas exportan e importan el sobre; bloque «Suite» común |
 | 1.2.1 ✓ | 7 · Ecosistema 2 | MCP-Shield, octava herramienta: su sobre «hallazgos» entra con guía, ATT&CK y controles |
-| 1.3.0 | 8 · Datos reales | Que no pierda nada y vaya fluida con 50.000 hallazgos |
-| 1.4.0 | 9 · Proteger el mapa | Cifrado del proyecto, API con credencial y entregas firmadas |
+| 1.3.0 ✓ | 8 · Datos reales | Que no pierda nada y vaya fluida con 50.000 hallazgos |
+| 1.4.0 ✓ | 9 · Proteger el mapa | Cifrado del proyecto, API con credencial y entregas firmadas |
 | 1.5.0 | 10 · Grafo exacto | Brecha asumida, objetivos elegidos, identidades y corte mínimo exacto |
 | 1.6.0 | 11 · Priorización de referencia | CVSS 4.0, SSVC, VEX, controles compensatorios y nota contrastada con la historia |
 | 1.7.0 | 12 · Superficie externa y amenaza | Shodan, Censys, crt.sh, subdominios, ransomware y STIX 2.1, más nube, SBOM e identidad en la nube |
@@ -287,25 +287,32 @@ fase): en el límite, no por debajo. La CI exige el doble (600 ms y 200 ms), por
 añadieron, por lo que destapó la prueba de carga, el grafo resumido (120 nodos como máximo) y el pintado progresivo
 de los paneles secundarios.
 
-## Fase 9 · Proteger el mapa (1.4.0)
+## Fase 9 · Proteger el mapa (1.4.0) ✔
 
-- [ ] **Proyecto cifrado en reposo y al exportar** (WebCrypto, AES-GCM, clave derivada de una frase de paso).
+- [x] **Proyecto cifrado en reposo y al exportar** (WebCrypto, AES-GCM, clave derivada de una frase de paso).
   Opcional pero recomendado en el primer arranque con datos propios. Bloqueo por inactividad.
-- [ ] **Exportación para compartir**: seudonimizar nombres de equipo, IP, dominios y responsables con un mapa
+- [x] **Exportación para compartir**: seudonimizar nombres de equipo, IP, dominios y responsables con un mapa
   reversible que se queda en el proyecto. Para enseñar un informe o pedir ayuda sin filtrar la red.
-- [ ] **Integridad de lo que sale**: cada exportación e informe lleva su SHA-256 y un manifiesto; el importador
+- [x] **Integridad de lo que sale**: cada exportación e informe lleva su SHA-256 y un manifiesto; el importador
   avisa si el fichero se ha tocado.
-- [ ] **API opcional con credencial**: token generado al arrancar, escucha solo en `127.0.0.1`, se retira
+- [x] **API opcional con credencial**: token generado al arrancar, escucha solo en `127.0.0.1`, se retira
   `Origin: null` y se limita el tamaño y la tasa de peticiones.
-- [ ] **Modelo de amenazas del propio producto** en `docs/THREAT-MODEL.md` (qué protege, de quién y qué no).
-- [ ] **Entregas verificables**: SBOM CycloneDX de la herramienta, compilación reproducible, firma de la entrega y
+- [x] **Modelo de amenazas del propio producto** en `docs/THREAT-MODEL.md` (qué protege, de quién y qué no).
+- [x] **Entregas verificables**: SBOM CycloneDX de la herramienta, compilación reproducible, firma de la entrega y
   procedencia en la CI.
-- [ ] **Pruebas de propiedades en los importadores** (entradas generadas, no solo ejemplos hostiles escritos a
+- [x] **Pruebas de propiedades en los importadores** (entradas generadas, no solo ejemplos hostiles escritos a
   mano) para XML, JSON, JSONL y CSV.
 
 **Aceptación:** con cifrado activo, ni IndexedDB ni el fichero exportado contienen un solo nombre de activo en
 claro (lo comprueba una prueba); la API rechaza peticiones sin token; la entrega se verifica con un comando
 documentado.
+
+**Resultado (22 de diciembre de 2026).** Cada punto de la aceptación se comprueba desde fuera de la herramienta en
+`tests/proteccion_app.py`: IndexedDB se vuelca en crudo, el `.ctem` se descifra con Python, el manifiesto se pasa por
+`sha256sum -c` y la API se arranca y se llama sin token. Las pruebas de propiedades destaparon tres fallos en los
+importadores y la revisión de la API, uno más grave: un XML en UTF-16 esquivaba el rechazo de entidades. Queda por
+hacer una vez publicada la versión: ejecutar `gh attestation verify` sobre la release, porque la firma solo existe
+cuando el flujo de publicación corre en GitHub.
 
 ## Fase 10 · Grafo exacto (1.5.0)
 

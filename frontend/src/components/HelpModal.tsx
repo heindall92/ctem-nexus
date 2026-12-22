@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { BookOpen, Bug, ExternalLink, Calculator, FileCode, FolderGit2, HelpCircle, Keyboard, Layers, Mail, ShieldCheck, Terminal, X } from 'lucide-react';
+import { BookOpen, Bug, ExternalLink, Calculator, FileCode, FolderGit2, HelpCircle, Keyboard, Layers, LockKeyhole, Mail, ShieldCheck, Terminal, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { BAND_THRESHOLDS, EXPLOIT_PUBLIC_FLOOR, NOT_EXPLOITABLE_FACTOR, PROXIMITY_HOPS, SLA_DAYS, VALIDATED_BONUS, PROFILES } from '../engine/constants';
@@ -9,7 +9,7 @@ import { useStore } from '../store/store';
 import { SampleFiles } from './SampleFiles';
 import { SPRING } from './ui';
 
-type Tab = 'ciclo' | 'calculo' | 'ingesta' | 'atajos' | 'glosario' | 'acerca';
+type Tab = 'ciclo' | 'calculo' | 'ingesta' | 'proteccion' | 'atajos' | 'glosario' | 'acerca';
 
 export function HelpModal() {
   const open = useStore((s) => s.helpOpen);
@@ -86,6 +86,7 @@ export function HelpModal() {
                   { id: 'ciclo' as const, label: c.helpTabs.ciclo, icon: <Layers className="size-3.5" /> },
                   { id: 'calculo' as const, label: c.helpTabs.calculo, icon: <Calculator className="size-3.5" /> },
                   { id: 'ingesta' as const, label: c.helpTabs.ingesta, icon: <FileCode className="size-3.5" /> },
+                  { id: 'proteccion' as const, label: c.helpTabs.proteccion, icon: <LockKeyhole className="size-3.5" /> },
                   { id: 'atajos' as const, label: c.helpTabs.atajos, icon: <Keyboard className="size-3.5" /> },
                   { id: 'glosario' as const, label: c.helpTabs.glosario, icon: <BookOpen className="size-3.5" /> },
                   { id: 'acerca' as const, label: c.helpTabs.acerca, icon: <ShieldCheck className="size-3.5" /> },
@@ -102,7 +103,7 @@ export function HelpModal() {
                       tabIndex={active ? 0 : -1}
                       onKeyDown={(e) => {
                         if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-                        const ids: Tab[] = ['ciclo', 'calculo', 'ingesta', 'atajos', 'glosario', 'acerca'];
+                        const ids: Tab[] = ['ciclo', 'calculo', 'ingesta', 'proteccion', 'atajos', 'glosario', 'acerca'];
                         const next = ids[(ids.indexOf(t.id) + (e.key === 'ArrowRight' ? 1 : ids.length - 1)) % ids.length];
                         setTab(next);
                         document.getElementById(`ayuda-tab-${next}`)?.focus();
@@ -180,7 +181,7 @@ export function HelpModal() {
                 <div className="space-y-5">
                   <h3 className="text-sm font-semibold text-ink">{L('Ingesta local, sin servidor', 'Local intake, no server')}</h3>
                   <p className="text-xs text-ink-3">
-                    {L('Los ficheros se analizan en la memoria de tu navegador (o en la API FastAPI local si la activas). Todo lo importado se trata como no confiable: XML sin entidades ni DTD, JSON sin claves de prototipo y un tamaño máximo por fichero (60 MB en escáneres).', 'Files are parsed in your browser’s memory (or in the local FastAPI API if you enable it). Everything imported is treated as untrusted: XML without entities or DTD, JSON without prototype keys and a per-file size limit (60 MB for scanners).')}
+                    {L('Los ficheros se analizan en la memoria de tu navegador (o en la API FastAPI local si la activas). Todo lo importado se trata como no confiable: XML sin entidades ni DTD, JSON sin claves de prototipo y un tamaño máximo por fichero (400 MB en escáneres).', 'Files are parsed in your browser’s memory (or in the local FastAPI API if you enable it). Everything imported is treated as untrusted: XML without entities or DTD, JSON without prototype keys and a per-file size limit (60 MB for scanners).')}
                   </p>
                   <div className="space-y-3">
                     <div className="rounded-2xl border border-hairline bg-surface p-4">
@@ -252,6 +253,37 @@ export function HelpModal() {
                 </div>
               )}
 
+              {tab === 'proteccion' && (
+                <div className="space-y-5" data-testid="ayuda-proteccion">
+                  <h3 className="text-sm font-semibold text-ink">{L('Este proyecto es el mapa de cómo entrar en tu organización', 'This project is the map of how to break into your organization')}</h3>
+                  <p className="text-xs text-ink-3">{L('Trátalo como una contraseña. Estas son las defensas que tienes y, en cada una, hasta dónde llega.', 'Treat it like a password. These are the defenses you have and, for each one, how far it goes.')}</p>
+                  <div className="space-y-3">
+                    {[
+                      [L('Cifrar con una frase de paso', 'Encrypt with a passphrase'), L('Ajustes y datos → Protección. Lo guardado en este navegador y lo que exportes en .ctem solo se abre con tu frase. Protege si alguien se lleva el equipo, el perfil del navegador o el fichero. No protege de un programa malicioso que ya esté en tu sesión mientras lo tienes abierto.', 'Settings and data → Protection. What this browser stores and what you export as .ctem only open with your passphrase. It protects you if someone takes the computer, the browser profile or the file. It does not protect against malware already running in your account while the project is open.')],
+                      [L('Si pierdes la frase', 'If you lose the passphrase'), L('Nadie puede recuperarla: ni el autor ni ninguna herramienta. Guárdala en un gestor de contraseñas y ten una copia exportada.', 'Nobody can recover it: not the author, not any tool. Keep it in a password manager and hold an exported copy.')],
+                      [L('Bloqueo', 'Locking'), L('Con el proyecto cifrado, «Bloquear ahora» está en el menú de tu cuenta, y se bloquea solo tras 15 minutos sin uso (lo cambias en Ajustes).', 'With the project encrypted, “Lock now” is in your account menu, and it locks itself after 15 idle minutes (change it in Settings).')],
+                      [L('Copia para compartir', 'Copy for sharing'), L('Cambia equipos, IP, dominios y responsables por seudónimos, para pedir ayuda sin enseñar tu red. La equivalencia se queda en tu proyecto y sirve para traducir la respuesta. No es anónima: los CVE, las fechas y la forma de la red son los reales.', 'Replaces hosts, IPs, domains and owners with pseudonyms, so you can ask for help without showing your network. The mapping stays in your project and lets you translate the reply. It is not anonymous: CVEs, dates and the shape of the network are the real ones.')],
+                      [L('Integridad', 'Integrity'), L('Cada exportación queda apuntada con su SHA-256. Suelta un fichero en Ajustes para saber si es el que salió de aquí, o descarga SHA256SUMS y compruébalos todos. Detecta cambios, pero no es una firma: quien pueda cambiar el fichero y la lista puede rehacer los dos.', 'Every export is logged with its SHA-256. Drop a file in Settings to learn whether it is the one that left here, or download SHA256SUMS and check them all. It detects changes, but it is not a signature: whoever can alter both the file and the list can redo both.')],
+                    ].map(([titulo, texto]) => (
+                      <div key={titulo} className="rounded-2xl border border-hairline bg-surface p-4">
+                        <div className="font-medium text-ink">{titulo}</div>
+                        <p className="mt-1 text-xs text-ink-3">{texto}</p>
+                      </div>
+                    ))}
+                    <div className="rounded-2xl border border-hairline bg-surface p-4">
+                      <div className="flex items-center gap-2 font-medium text-ink"><Terminal className="size-4 text-accent" /><span>{L('Comprobar los ficheros y la propia herramienta', 'Check the files and the tool itself')}</span></div>
+                      <p className="mt-1 text-xs text-ink-3">{L('La primera orden revisa tus exportaciones. La segunda, que el HTML que has descargado de una release lo compiló la CI del repositorio y nadie lo ha cambiado.', 'The first command checks your exports. The second, that the HTML you downloaded from a release was built by the repository’s CI and nobody changed it.')}</p>
+                      <pre className="code mt-2">{'sha256sum -c SHA256SUMS-AAAA-MM-DD.txt\ngh attestation verify ctem-nexus.html -R heindall92/ctem-nexus'}</pre>
+                    </div>
+                    <div className="rounded-2xl border border-hairline bg-surface p-4">
+                      <div className="flex items-center gap-2 font-medium text-ink"><Terminal className="size-4 text-accent" /><span>{L('API local opcional', 'Optional local API')}</span></div>
+                      <p className="mt-1 text-xs text-ink-3">{L('Escucha solo en este equipo y pide un token que cambia en cada arranque. Abre la dirección que escribe: ya lo lleva.', 'It listens only on this computer and requires a token that changes on every start. Open the address it prints: it already carries it.')}</p>
+                      <pre className="code mt-2">{'cd backend && python -m app'}</pre>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {tab === 'atajos' && (
                 <div className="space-y-4">
                   <h3 className="text-sm font-semibold text-ink">{c.helpTabs.atajos}</h3>
@@ -280,6 +312,8 @@ export function HelpModal() {
                     ['EPSS', L('Probabilidad, publicada por FIRST, de que una vulnerabilidad se explote en los próximos 30 días.', 'Probability, published by FIRST, that a vulnerability will be exploited in the next 30 days.')],
                     ['MITRE ATT&CK', L('Catálogo público de tácticas y técnicas de adversarios reales que mantiene MITRE. CTEM-Nexus asigna a cada hallazgo las técnicas que habilita (inferidas de la guía, el título y el CVE, o fijadas por el analista) y las muestra en el Mapa ATT&CK.', 'Public catalog of real-world adversary tactics and techniques maintained by MITRE. CTEM-Nexus maps each finding to the techniques it enables (inferred from the guide, title and CVE, or pinned by the analyst) and shows them on the ATT&CK map.')],
                     ['ATT&CK Navigator', L('Herramienta web de MITRE para ver capas de técnicas. El Mapa ATT&CK exporta una capa JSON (formato 4.5) que se abre con «Open Existing Layer».', 'MITRE’s web tool for viewing technique layers. The ATT&CK map exports a JSON layer (format 4.5) you open with “Open Existing Layer”.')],
+                    [L('Seudonimizar', 'Pseudonymize'), L('Cambiar los nombres reales por otros inventados, guardando aparte la equivalencia. A diferencia de anonimizar, se puede deshacer si se tiene esa equivalencia.', 'Replacing real names with made-up ones while keeping the mapping elsewhere. Unlike anonymizing, it can be undone by whoever holds that mapping.')],
+                    ['SHA-256', L('Huella de 64 caracteres de un fichero. Si cambia un solo bit, cambia entera: sirve para comprobar que un fichero es el mismo.', 'A 64-character fingerprint of a file. Change a single bit and all of it changes: it tells you whether a file is the same one.')],
                     ['MTTR', L('Tiempo medio de remediación: días entre la detección y la mitigación de los hallazgos cerrados.', 'Mean time to remediate: days between detection and mitigation of closed findings.')],
                   ].map(([term, def]) => (
                     <div key={term} className="rounded-xl border border-hairline bg-surface p-3">
@@ -317,7 +351,7 @@ export function HelpModal() {
                     <h4 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-3">{L('Sobre la herramienta', 'About the tool')}</h4>
                     <p><strong className="text-ink">CTEM-Nexus {__APP_VERSION__}</strong> · {L('Gestión continua de la exposición a amenazas, en las cinco fases de Gartner: alcance, descubrimiento con Nmap y BloodHound, priorización explicable, rutas de ataque y movilización.', 'Continuous threat exposure management in Gartner’s five stages: scoping, discovery with Nmap and BloodHound, explainable prioritization, attack paths and mobilization.')}</p>
                     <p>{L('Herramienta de apoyo a la priorización. No sustituye a un test de intrusión ni a una auditoría. El caso de ejemplo es ficticio.', 'A prioritization aid. It does not replace a penetration test or an audit. The sample case is fictional.')}</p>
-                    <p>{L('Proyecto independiente: no está afiliado a Gartner, MITRE, CISA, FIRST, ISO, el CCN ni a ninguna entidad de certificación. Iconos Lucide. El cálculo corre en el navegador; la API FastAPI es opcional y solo habla con localhost. Código bajo licencia GPLv2.', 'Independent project: not affiliated with Gartner, MITRE, CISA, FIRST, ISO, CCN or any certification body. Lucide icons. Scoring runs in the browser; the FastAPI API is optional and only talks to localhost. Code under the GPLv2 license.')}</p>
+                    <p>{L('Proyecto independiente: no está afiliado a Gartner, MITRE, CISA, FIRST, ISO, el CCN ni a ninguna entidad de certificación. Iconos Lucide; la zona para soltar ficheros es una adaptación de Pin UI (MIT). El cálculo corre en el navegador; la API FastAPI es opcional y solo habla con localhost. Código bajo licencia GPLv2.', 'Independent project: not affiliated with Gartner, MITRE, CISA, FIRST, ISO, CCN or any certification body. Lucide icons; the file drop zone is adapted from Pin UI (MIT). Scoring runs in the browser; the FastAPI API is optional and only talks to localhost. Code under the GPLv2 license.')}</p>
                     <a href="https://github.com/heindall92/ctem-nexus" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-medium text-accent">
                       <FolderGit2 className="size-3.5" /> github.com/heindall92/ctem-nexus
                     </a>

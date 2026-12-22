@@ -1,9 +1,11 @@
 import { AlertCircle, CheckCircle2, ChevronRight, Crown, FileCode, Globe, Radar, Server, ShieldAlert, Upload } from 'lucide-react';
-import { useState, type DragEvent } from 'react';
+import { useState } from 'react';
 import { parseNmapXml, type NmapParseResult } from '../engine/nmap';
 import { readFile } from '../lib/download';
 import { assetTypeLabel, plural } from '../lib/format';
+import { pedirApi } from '../lib/api';
 import { useStore } from '../store/store';
+import { ZonaSoltar } from './ZonaSoltar';
 import { useL } from '../i18n';
 
 interface Props {
@@ -21,35 +23,11 @@ export function NmapUploader({ onDone }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<NmapParseResult | null>(null);
   const [engineUsed, setEngineUsed] = useState<'api' | 'local'>('local');
-  const [isDragging, setIsDragging] = useState(false);
 
   const handleFile = (f: File) => {
     setFile(f);
     setError(null);
     setResult(null);
-  };
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files.length > 0) {
-      handleFile(e.target.files[0]);
-    }
-  };
-
-  const handleDragOver = (e: DragEvent) => {
-    e.preventDefault();
-    setIsDragging(true);
-  };
-
-  const handleDragLeave = () => {
-    setIsDragging(false);
-  };
-
-  const handleDrop = (e: DragEvent) => {
-    e.preventDefault();
-    setIsDragging(false);
-    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      handleFile(e.dataTransfer.files[0]);
-    }
   };
 
   const handleProcess = async () => {
@@ -63,7 +41,7 @@ export function NmapUploader({ onDone }: Props) {
         try {
           const formData = new FormData();
           formData.append('file', file);
-          const res = await fetch(`${settings.apiUrl}/api/v1/discovery/nmap/upload`, {
+          const res = await pedirApi(settings.apiUrl, '/api/v1/discovery/nmap/upload', {
             method: 'POST',
             body: formData,
           });
@@ -136,33 +114,14 @@ export function NmapUploader({ onDone }: Props) {
           </div>
         </div>
 
-        {/* Dropzone estilo Apple */}
-        <div
-          onDragOver={handleDragOver}
-          onDragLeave={handleDragLeave}
-          onDrop={handleDrop}
-          className={`mt-4 flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 text-center transition ${
-            isDragging
-              ? 'border-accent bg-accent/10 text-accent'
-              : 'border-hairline bg-surface/50 hover:border-hairline-strong'
-          }`}
-        >
-          <div className="flex size-11 items-center justify-center rounded-full bg-surface-3 text-ink-2">
-            <FileCode className="size-5" />
-          </div>
-          <div className="mt-2.5 text-xs font-medium text-ink">
-            {file ? (
-              <span className="font-semibold text-accent">{file.name} ({(file.size / 1024).toFixed(1)} KB)</span>
-            ) : (
-              L('Arrastra aquí tu reporte Nmap XML o haz clic para seleccionarlo', 'Drop your Nmap XML report here or click to choose it')
-            )}
-          </div>
-          <p className="mt-1 text-[0.6875rem] text-ink-3">{L('Soporta formato nativo XML exportado con -oX', 'Supports native XML exported with -oX')}</p>
-
-          <label className="mt-3.5 inline-flex cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent items-center justify-center rounded-full bg-surface-3 px-4 py-1.5 text-xs font-medium text-ink transition hover:bg-surface-2 active:scale-95">
-            <span>{file ? L('Cambiar archivo', 'Change file') : L('Explorar archivos', 'Browse files')}</span>
-            <input type="file" accept=".xml,text/xml" className="sr-only" onChange={handleFileChange} />
-          </label>
+        <div className="mt-4">
+          <ZonaSoltar
+            icono={<FileCode />} accept=".xml,text/xml" ocupado={loading} onFichero={handleFile}
+            titulo={file ? `${file.name} (${(file.size / 1024).toFixed(1)} KB)` : L('Arrastra aquí tu reporte Nmap XML o haz clic para seleccionarlo', 'Drop your Nmap XML report here or click to choose it')}
+            detalle={L('Soporta formato nativo XML exportado con -oX', 'Supports native XML exported with -oX')}
+            boton={file ? L('Cambiar archivo', 'Change file') : L('Explorar archivos', 'Browse files')}
+            etiqueta={L('Informe XML de Nmap', 'Nmap XML report')}
+          />
         </div>
 
         {/* Botón de análisis */}

@@ -241,7 +241,7 @@ export const screen = {
     helpTitle: 'Guía y ayuda · CTEM-Nexus',
     helpSub: 'Gestión continua de la exposición a amenazas basada en Gartner',
     closeHelp: 'Cerrar ayuda',
-    helpTabs: { ciclo: 'Ciclo CTEM', calculo: 'Cálculo de riesgo', ingesta: 'Ingesta de datos', atajos: 'Atajos de teclado', glosario: 'Glosario', acerca: 'Acerca de' } as const,
+    helpTabs: { ciclo: 'Ciclo CTEM', calculo: 'Cálculo de riesgo', ingesta: 'Ingesta de datos', proteccion: 'Protección', atajos: 'Atajos de teclado', glosario: 'Glosario', acerca: 'Acerca de' } as const,
   },
   en: {
     panelTitle: 'Exposure board',
@@ -390,7 +390,7 @@ export const screen = {
     helpTitle: 'Guide and help · CTEM-Nexus',
     helpSub: 'Continuous threat exposure management, based on Gartner',
     closeHelp: 'Close help',
-    helpTabs: { ciclo: 'CTEM cycle', calculo: 'Risk scoring', ingesta: 'Data intake', atajos: 'Keyboard shortcuts', glosario: 'Glossary', acerca: 'About' } as const,
+    helpTabs: { ciclo: 'CTEM cycle', calculo: 'Risk scoring', ingesta: 'Data intake', proteccion: 'Protection', atajos: 'Keyboard shortcuts', glosario: 'Glossary', acerca: 'About' } as const,
   },
 } as const;
 

@@ -9,7 +9,8 @@ import { Despues } from '../components/Despues';
 import { TopBar } from '../components/Shell';
 import { BandBadge, DemoBadge, Empty, PageHeader } from '../components/ui';
 import { UMBRAL_WORKER, useResult } from '../lib/analysis';
-import { download, stamp } from '../lib/download';
+import { stamp } from '../lib/download';
+import { exportar } from '../lib/exportar';
 import { BAND_COLOR, longDate, n1 } from '../lib/format';
 import { roleLabel, screen, useL } from '../i18n';
 import { useStore } from '../store/store';
@@ -108,7 +109,7 @@ export function Mobilization() {
                 </div>
                 <div className="flex items-center gap-2">
                   <button type="button" className="btn no-print" onClick={() => window.print()}><Printer className="size-4" />{L('Imprimir informe', 'Print report')}</button>
-                  <button type="button" className="btn no-print" onClick={() => { download(`informe-${slug}-${stamp()}.md`, reportMarkdown(project, project.findings, project.assets, result, new Date(), author, lang), 'text/markdown;charset=utf-8'); notify(L('Informe exportado en Markdown.', 'Report exported as Markdown.')); }}><FileText className="size-4" />{L('Informe .md', 'Report .md')}</button>
+                  <button type="button" className="btn no-print" onClick={() => { exportar(`informe-${slug}-${stamp()}.md`, reportMarkdown(project, project.findings, project.assets, result, new Date(), author, lang), 'text/markdown;charset=utf-8'); notify(L('Informe exportado en Markdown.', 'Report exported as Markdown.')); }}><FileText className="size-4" />{L('Informe .md', 'Report .md')}</button>
                   {project.demo && <DemoBadge />}
                 </div>
               </header>
@@ -245,10 +246,10 @@ export function Mobilization() {
                   <p className="mt-0.5 text-[0.8125rem] text-ink-3">{L(`${tickets.length} tickets abiertos`, `${tickets.length} open tickets`)}{overdue > 0 && <> · <span className="font-medium text-critica">{L(`${overdue} fuera de plazo`, `${overdue} overdue`)}</span></>} · {L('SLA por banda', 'SLA by band')}: {c.band.critica} 3 d · {c.band.alta} 14 d · {c.band.media} 30 d · {c.band.baja} 90 d</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" className="btn" onClick={() => { download(`tickets-${slug}-${stamp()}.csv`, ticketsCsv(project.findings, project.assets, result, lang), 'text/csv;charset=utf-8'); notify(L('Tickets exportados en CSV (fórmulas neutralizadas).', 'Tickets exported as CSV (formulas neutralized).')); }}><FileSpreadsheet />Tickets CSV</button>
-                  <button type="button" className="btn" onClick={() => { download(`tickets-${slug}-${stamp()}.md`, ticketsMarkdown(project.findings, project.assets, result, lang), 'text/markdown;charset=utf-8'); notify(L('Tickets exportados en Markdown.', 'Tickets exported as Markdown.')); }}><FileDown />Tickets .md</button>
-                  <button type="button" className="btn" onClick={() => { download(`jira-${slug}-${stamp()}.csv`, jiraCsv(project.findings, project.assets, result, lang), 'text/csv;charset=utf-8'); notify(L('CSV para Jira exportado. Al importarlo, formato de fecha «yyyy-MM-dd».', 'Jira CSV exported. When importing, use date format “yyyy-MM-dd”.')); }}><FileSpreadsheet />Jira CSV</button>
-                  <button type="button" className="btn" onClick={() => { download(`github-issues-${slug}-${stamp()}.json`, JSON.stringify(githubIssues(project.findings, project.assets, result, lang), null, 2), 'application/json'); notify(L('Issues de GitHub exportados en JSON (instrucciones en la ayuda).', 'GitHub issues exported as JSON (instructions in Help).')); }}><FileJson />GitHub Issues</button>
+                  <button type="button" className="btn" onClick={() => { exportar(`tickets-${slug}-${stamp()}.csv`, ticketsCsv(project.findings, project.assets, result, lang), 'text/csv;charset=utf-8'); notify(L('Tickets exportados en CSV (fórmulas neutralizadas).', 'Tickets exported as CSV (formulas neutralized).')); }}><FileSpreadsheet />Tickets CSV</button>
+                  <button type="button" className="btn" onClick={() => { exportar(`tickets-${slug}-${stamp()}.md`, ticketsMarkdown(project.findings, project.assets, result, lang), 'text/markdown;charset=utf-8'); notify(L('Tickets exportados en Markdown.', 'Tickets exported as Markdown.')); }}><FileDown />Tickets .md</button>
+                  <button type="button" className="btn" onClick={() => { exportar(`jira-${slug}-${stamp()}.csv`, jiraCsv(project.findings, project.assets, result, lang), 'text/csv;charset=utf-8'); notify(L('CSV para Jira exportado. Al importarlo, formato de fecha «yyyy-MM-dd».', 'Jira CSV exported. When importing, use date format “yyyy-MM-dd”.')); }}><FileSpreadsheet />Jira CSV</button>
+                  <button type="button" className="btn" onClick={() => { exportar(`github-issues-${slug}-${stamp()}.json`, JSON.stringify(githubIssues(project.findings, project.assets, result, lang), null, 2), 'application/json'); notify(L('Issues de GitHub exportados en JSON (instrucciones en la ayuda).', 'GitHub issues exported as JSON (instructions in Help).')); }}><FileJson />GitHub Issues</button>
                 </div>
               </div>
               <ul ref={ticketsRef} className="divide-hair border-t border-hairline" data-testid="tickets">

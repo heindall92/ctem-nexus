@@ -1,8 +1,8 @@
-from fastapi.testclient import TestClient
-
 from app.main import app
 
-client = TestClient(app)
+from .conftest import cliente
+
+client = cliente(app)
 
 
 def test_health():
@@ -169,3 +169,16 @@ def test_nmap_rechaza_entidades_y_acepta_doctype_de_nmap():
     r = client.post("/api/v1/discovery/import-nmap", json={"xml": real})
     assert r.status_code == 200
     assert r.json()["total_hosts_activos"] == 1
+
+
+def test_bloodhound_con_basura_no_rompe_la_api():
+    """Un nulo o un tipo inesperado dentro del fichero no puede acabar en un error 500."""
+    bueno = {"Properties": {"name": "DC01.CORP.LOCAL", "operatingsystem": "Windows Server 2022"}}
+    r = client.post("/api/v1/discovery/import-bloodhound", json={"data": [
+        None, 3, "x", [], {"Properties": None}, {"Properties": {"name": 7, "operatingsystem": ["a"]}},
+        {"Properties": {"name": {"a": 1}}}, {"Properties": {"name": "PC$", "PrimaryGroupSID": 516}}, bueno,
+    ]})
+    assert r.status_code == 200, r.text
+    assert "DC01.CORP.LOCAL" in [a["name"] for a in r.json()["assets"]]
+    for vacio in ({"data": [None]}, {"data": "x"}, {"data": {"a": 1}}):
+        assert client.post("/api/v1/discovery/import-bloodhound", json=vacio).status_code == 400

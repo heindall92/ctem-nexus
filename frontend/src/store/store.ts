@@ -7,9 +7,14 @@ import { acceptRisk, expireExceptions, isoDay, revokeRisk, type ExceptionInput }
 import { statusForValidation, withStatus, type Validation } from '../engine/retest';
 import { applyIntel, type EpssCatalog, type IntelMeta, type KevCatalog } from '../engine/intel';
 import { MAX_ECO_LOG, MAX_IMPORTS, MAX_SNAPSHOTS, type EcoLog, type EnsLink, type ImportLog, type Project, type RosettaLinkData, type Snapshot } from '../engine/io';
+import { cifradoDisponible, cifrar, derivar, descifrar, descifrarCon, leerCabecera, type Llave } from '../engine/cripto';
+import { MAX_EXPORTACIONES, type Exportacion } from '../engine/integridad';
+import type { MapaSeudonimos } from '../engine/seudonimos';
 import type { ImportPlan } from '../engine/merge';
 import type { Asset, Finding, FindingStatus, ManualEdge, NetworkRange, ProfileId, SlaPolicy } from '../engine/types';
 import { setFormatLang } from '../lib/format';
+import { leerPropioEnSegundoPlano } from '../lib/segundo-plano';
+import { proyectoComoBlob } from '../lib/serializar';
 import { load, remove, save, storageBackend } from '../lib/storage';
 import { borrarProyecto, escribirProyecto, leerProyecto, motivoDe, pedirPersistencia, type Almacen, type EstadoGuardado } from '../lib/persistencia';
 
@@ -18,7 +23,18 @@ export type View = 'panel' | 'alcance' | 'priorizacion' | 'rutas' | 'mitre' | 's
 export type Accent = 'rosa' | 'solar' | 'glaciar' | 'orquidea' | 'verde' | 'azul' | 'rojo';
 export const ACCENT_IDS: Accent[] = ['rosa', 'solar', 'glaciar', 'orquidea', 'verde', 'azul', 'rojo'];
 export interface Profile { nombre: string; rol: string; organizacion: string; correo: string }
-export interface Settings { useApi: boolean; apiUrl: string; theme?: 'dark' | 'light' | 'system'; lang?: 'es' | 'en'; accent?: Accent; profile?: Profile }
+export interface Settings { useApi: boolean; apiUrl: string; theme?: 'dark' | 'light' | 'system'; lang?: 'es' | 'en'; accent?: Accent; profile?: Profile;
+  /** Pista para el primer fotograma: hay un proyecto cifrado, se enseña la pantalla de bloqueo. Manda lo que haya en IndexedDB. */
+  cifrado?: boolean;
+  /** Minutos sin actividad hasta bloquear (0 = nunca). */
+  bloqueoMin?: number;
+  /** El usuario ya ha descartado la recomendación de cifrar. */
+  avisoCifrado?: boolean;
+}
+
+/** bloqueado: hay un proyecto cifrado y la llave no está en memoria. */
+export interface Seguridad { estado: 'abierto' | 'bloqueado'; cifrado: boolean }
+export const BLOQUEO_MIN = 15;
 
 export interface Toast { id: number; text: string; tone: 'ok' | 'error' | 'info' }
 
@@ -27,6 +43,17 @@ interface Persisted { project: Project; settings: Settings }
 interface State extends Persisted {
   /** Estado del guardado del proyecto: nunca falla en silencio. */
   guardado: EstadoGuardado;
+  seguridad: Seguridad;
+  /** Cifra el proyecto guardado con una frase de paso. Rechaza (con motivo legible) si no puede guardarlo cifrado. */
+  activarCifrado: (frase: string) => Promise<void>;
+  /** Las dos comprueban antes la frase actual: rechazan con ErrorFrase si no es. */
+  cambiarFrase: (actual: string, nueva: string) => Promise<void>;
+  desactivarCifrado: (actual: string) => Promise<void>;
+  /** Guarda lo pendiente y olvida la llave y el proyecto. Devuelve false si no se puede (sin cifrar, o el guardado falla). */
+  bloquear: () => Promise<boolean>;
+  desbloquear: (frase: string) => Promise<void>;
+  registrarExportacion: (x: Exportacion) => void;
+  guardarSeudonimos: (m: MapaSeudonimos) => void;
   /** Vuelve a intentar guardar el proyecto tras un error. */
   reintentarGuardado: () => void;
   view: View;
@@ -169,6 +196,20 @@ export const useStore = create<State>()((set, get) => ({
   ...initial,
   guardado: { estado: 'cargando', almacen: 'indexeddb', en: null },
   reintentarGuardado: () => { programarGuardado(0); },
+  seguridad: initial.settings.cifrado ? { estado: 'bloqueado', cifrado: true } : { estado: 'abierto', cifrado: false },
+  activarCifrado: async (frase) => {
+    if (almacen !== 'indexeddb' || !cifradoDisponible()) throw new Error(motivoDe(new Error('no disponible'), get().lang));
+    await cambiarLlave(await derivar(frase));
+  },
+  cambiarFrase: async (actual, nueva) => { await comprobarFrase(actual); await cambiarLlave(await derivar(nueva)); },
+  desactivarCifrado: async (actual) => { await comprobarFrase(actual); await cambiarLlave(null); },
+  bloquear: () => bloquear(),
+  desbloquear: (frase) => desbloquear(frase),
+  registrarExportacion: (x) => {
+    if (get().seguridad.estado === 'bloqueado') return;
+    set((s) => ({ project: { ...s.project, exportaciones: [x, ...(s.project.exportaciones ?? [])].slice(0, MAX_EXPORTACIONES) } }));
+  },
+  guardarSeudonimos: (seudonimos) => set((s) => ({ project: { ...s.project, seudonimos } })),
   view: 'panel' as View,
   toasts: [],
   selectedFinding: null,
@@ -271,8 +312,13 @@ export const useStore = create<State>()((set, get) => ({
   },
   reset: () => {
     remove(KEY);
-    if (almacen === 'indexeddb') void borrarProyecto().catch(() => {});
-    set({ project: emptyProject(), selectedFinding: null, simFixed: [] });
+    llave = null;
+    set((s) => ({ project: emptyProject(), selectedFinding: null, simFixed: [], seguridad: { estado: 'abierto', cifrado: false }, settings: { ...s.settings, cifrado: false, avisoCifrado: false } }));
+    if (almacen === 'indexeddb') {
+      // Después de la escritura en curso, si la hay: si no, volvería a aparecer lo que se acaba de borrar.
+      const pendiente = enCurso;
+      borrando = (async () => { await pendiente; await borrarProyecto(); marca = null; })().catch(() => {});
+    }
   },
   setSettings: (p) => set((s) => ({ settings: { ...s.settings, ...p } })),
   applyImport: (plan, file) => set((s) => {
@@ -335,9 +381,16 @@ if (expiredAtStart.expired.length) setTimeout(() => useStore.getState().notify(e
 let almacen: Almacen = 'indexeddb';
 let hidratado = false;
 let cambiadoAlCargar = false;
+/** Escritura programada: con valor mientras haya cambios que aún no han empezado a guardarse. */
 let timerProyecto: ReturnType<typeof setTimeout> | undefined;
-let escribiendo = false;
+/** Escritura en marcha (una a la vez) y si hay que repetirla al terminar. */
+let enCurso: Promise<void> | null = null;
 let otraVez = false;
+let borrando: Promise<void> = Promise.resolve();
+/** Llave del cifrado: solo aquí, en memoria, y no extraíble. Null si el proyecto va en claro o está bloqueado. */
+let llave: Llave | null = null;
+/** Lo que esta pestaña cree que hay en IndexedDB: la sal del cifrado, o null si está en claro. */
+let marca: string | null = null;
 let pidioPersistencia = false;
 /** Mientras se aplica lo leído de IndexedDB, ese cambio no cuenta como edición (no se vuelve a escribir). */
 let aplicandoLeido = false;
@@ -349,23 +402,44 @@ const ponerGuardado = (g: Partial<EstadoGuardado>) => useStore.setState((s) => (
 /** Agrupa los cambios rápidos (teclear, importar) en una sola escritura. */
 export function programarGuardado(espera = 300): void {
   if (!hidratado) { cambiadoAlCargar = true; return; }
-  if (almacen === 'memoria') return;
+  if (almacen === 'memoria' || useStore.getState().seguridad.estado === 'bloqueado') return;
   // Con un fallo pendiente el estado sigue en «error» (el aviso no desaparece) hasta que un guardado salga bien.
   if (!fallando) ponerGuardado({ estado: 'guardando' });
   clearTimeout(timerProyecto);
   timerProyecto = setTimeout(() => { void guardarYa(); }, espera);
 }
 
-async function guardarYa(): Promise<void> {
-  if (escribiendo) { otraVez = true; return; }
-  escribiendo = true;
-  const { project, lang } = useStore.getState();
+function guardarYa(): Promise<void> {
+  clearTimeout(timerProyecto);
+  timerProyecto = undefined;
+  if (enCurso) { otraVez = true; return enCurso; }
+  enCurso = (async () => {
+    try { do { otraVez = false; await guardarUna(); } while (otraVez); } finally { enCurso = null; }
+  })();
+  return enCurso;
+}
+
+/** Escribe el proyecto en IndexedDB, cifrado si hay llave. Si la llave cambia a mitad, no escribe: se repite con la nueva. */
+async function escribirEnIndexedDB(project: Project): Promise<boolean> {
+  await borrando;
+  if (!llave) { await escribirProyecto(project, null, marca); marca = null; return true; }
+  const k = llave;
+  const bytes = await cifrar(k, await (await proyectoComoBlob(project)).arrayBuffer());
+  if (llave !== k) return false;
+  await escribirProyecto(bytes, k.sal, marca);
+  marca = k.sal;
+  return true;
+}
+
+async function guardarUna(): Promise<void> {
+  const { project, lang, seguridad } = useStore.getState();
+  if (seguridad.estado === 'bloqueado' && !llave) return;
   try {
-    if (almacen === 'indexeddb') await escribirProyecto(project);
+    if (almacen === 'indexeddb') { if (!(await escribirEnIndexedDB(project))) { otraVez = true; return; } }
     else if (!save(KEY, { project })) throw Object.assign(new Error('quota'), { name: 'QuotaExceededError' });
     const seRecupera = fallando;
     fallando = false;
-    ponerGuardado({ estado: otraVez ? 'guardando' : 'guardado', en: new Date().toISOString(), motivo: undefined });
+    ponerGuardado({ estado: otraVez || timerProyecto !== undefined ? 'guardando' : 'guardado', en: new Date().toISOString(), motivo: undefined });
     if (seRecupera) useStore.getState().notify(lang === 'en' ? 'Project saved again.' : 'El proyecto vuelve a estar guardado.', 'ok');
     if (!project.demo && !pidioPersistencia) {
       pidioPersistencia = true;
@@ -381,21 +455,106 @@ async function guardarYa(): Promise<void> {
         ? `The project could not be saved: ${motivo}. Export it to keep your changes.`
         : `No se ha podido guardar el proyecto: ${motivo}. Expórtalo para no perder los cambios.`, 'error');
     }
-  } finally {
-    escribiendo = false;
-    if (otraVez) { otraVez = false; void guardarYa(); }
   }
+}
+
+// ─────────────────────────── Cifrado y bloqueo ───────────────────────────
+
+const esCifrado = (v: unknown): v is Uint8Array<ArrayBuffer> => v instanceof Uint8Array && leerCabecera(v) !== null;
+/** Qué hacer al bloquear además de vaciar el estado (el Worker del motor guarda una copia del proyecto). */
+const alBloquearse = new Set<() => void>();
+export const alBloquear = (fn: () => void) => { alBloquearse.add(fn); };
+
+const ponerSeguridad = (seguridad: Seguridad) => useStore.setState((s) => ({
+  seguridad, ...((s.settings.cifrado ?? false) === seguridad.cifrado ? {} : { settings: { ...s.settings, cifrado: seguridad.cifrado } }),
+}));
+
+/** Pone un proyecto en pantalla sin que cuente como edición (viene de IndexedDB, o se está vaciando). */
+function ponerSinGuardar(project: Project, extra: Partial<State> = {}) {
+  aplicandoLeido = true;
+  try { useStore.setState({ project, ...extra }); } finally { aplicandoLeido = false; }
+}
+
+/** Guarda con otra llave (o en claro, con null). Si falla, todo queda como estaba. */
+async function cambiarLlave(nueva: Llave | null): Promise<void> {
+  if (enCurso) await enCurso;
+  const antes = llave;
+  llave = nueva;
+  await guardarYa();
+  if (fallando) {
+    llave = antes;
+    throw new Error(useStore.getState().guardado.motivo);
+  }
+  ponerSeguridad({ estado: 'abierto', cifrado: nueva !== null });
+}
+
+async function comprobarFrase(frase: string): Promise<void> {
+  const guardado = await leerProyecto();
+  if (!esCifrado(guardado)) throw new Error(motivoDe(Object.assign(new Error(), { name: 'ErrorOtraLlave' }), useStore.getState().lang));
+  const { kdf } = leerCabecera(guardado)!.cabecera;
+  await descifrarCon(await derivar(frase, kdf.sal, kdf.iteraciones), guardado);
+}
+
+async function bloquear(): Promise<boolean> {
+  if (!llave || useStore.getState().seguridad.estado === 'bloqueado') return false;
+  // Lo pendiente se guarda antes de olvidar la llave: después ya no se podría.
+  do { await guardarYa(); } while (timerProyecto !== undefined && !fallando);
+  if (fallando) {
+    const en = useStore.getState().lang === 'en';
+    useStore.getState().notify(en ? 'Not locked: your latest changes could not be saved and would be lost. Export the project first.' : 'No se ha bloqueado: los últimos cambios no se han podido guardar y se perderían. Exporta antes el proyecto.', 'error');
+    return false;
+  }
+  llave = null;
+  ponerSinGuardar(emptyProject(), { selectedFinding: null, focusTechnique: null, simFixed: [], toasts: [], helpOpen: false, searchOpen: false, seguridad: { estado: 'bloqueado', cifrado: true } });
+  for (const fn of alBloquearse) fn();
+  return true;
+}
+
+async function desbloquear(frase: string): Promise<void> {
+  const guardado = await leerProyecto();
+  let proyecto: unknown = guardado;
+  let k: Llave | null = null;
+  if (esCifrado(guardado)) {
+    const r = await descifrar(frase, guardado);
+    k = r.llave;
+    proyecto = await leerPropioEnSegundoPlano(new Blob([r.claro]));
+  }
+  // Si otra pestaña ha quitado el cifrado o lo ha borrado todo, se abre lo que haya.
+  llave = k;
+  marca = k?.sal ?? null;
+  const base = { ...emptyProject(), ...(esProyecto(proyecto) ? proyecto : {}) };
+  const { findings, expired } = expireExceptions(base.findings, today());
+  ponerSinGuardar(expired.length ? { ...base, findings } : base);
+  ponerSeguridad({ estado: 'abierto', cifrado: k !== null });
+  ponerGuardado({ estado: 'guardado', en: null, motivo: undefined });
+  if (expired.length) { useStore.getState().notify(expiredText(expired, useStore.getState().lang), 'info'); programarGuardado(0); }
+}
+
+/** Cifra con la llave en uso (exportación .ctem). Mismo formato y misma frase que lo guardado. */
+export function cifrarConLlaveActual(claro: BufferSource): Promise<Uint8Array<ArrayBuffer>> {
+  return llave ? cifrar(llave, claro) : Promise.reject(new Error('El proyecto no está cifrado.'));
 }
 
 /** Lee el proyecto guardado (IndexedDB) y migra el del formato antiguo (localStorage). Exportado para las pruebas. */
 export async function hidratar(): Promise<void> {
   try {
     const guardado = await leerProyecto();
+    if (llave) { hidratado = true; return; }   // ya se ha desbloqueado mientras se leía
+    if (esCifrado(guardado)) {
+      // Cifrado: hasta que llegue la frase no hay nada que enseñar ni que guardar.
+      hidratado = true;
+      cambiadoAlCargar = false;
+      remove(KEY);
+      ponerSinGuardar(emptyProject());
+      ponerSeguridad({ estado: 'bloqueado', cifrado: true });
+      ponerGuardado({ estado: 'guardado', almacen, en: null });
+      return;
+    }
+    ponerSeguridad({ estado: 'abierto', cifrado: false });
     if (esProyecto(guardado) && !cambiadoAlCargar) {
       const base = { ...emptyProject(), ...guardado };
       const { findings, expired } = expireExceptions(base.findings, today());
-      aplicandoLeido = true;
-      try { useStore.setState({ project: expired.length ? { ...base, findings } : base }); } finally { aplicandoLeido = false; }
+      ponerSinGuardar(expired.length ? { ...base, findings } : base);
       if (expired.length) useStore.getState().notify(expiredText(expired, useStore.getState().lang), 'info');
     } else if (!esProyecto(guardado) && esProyecto(legado?.project)) {
       // Migración: el proyecto de localStorage pasa a IndexedDB y solo entonces se libera su espacio.
@@ -413,6 +572,7 @@ export async function hidratar(): Promise<void> {
   } catch {
     // Sin IndexedDB (navegador antiguo, modo privado estricto): se sigue con localStorage como hasta la 1.2.1.
     almacen = storageBackend() === 'local' ? 'local' : 'memoria';
+    ponerSeguridad({ estado: 'abierto', cifrado: false });
     const lang = useStore.getState().lang;
     ponerGuardado(almacen === 'memoria'
       ? { estado: 'error', almacen, motivo: motivoDe(new Error('no disponible'), lang) }

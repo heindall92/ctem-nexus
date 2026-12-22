@@ -1,6 +1,10 @@
-import { Download, FileSearch, PlugZap, SlidersHorizontal, RotateCcw, Sparkles, Upload } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ProgresoTarea, useTarea } from '../components/ProgresoTarea';
+import { Download, FileSearch, LockKeyhole, PlugZap, SlidersHorizontal, RotateCcw, Sparkles, VenetianMask } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { CopiaCompartir } from '../components/CopiaCompartir';
+import { DialogoFrase } from '../components/Frase';
+import { ImportarProyecto } from '../components/ImportarProyecto';
+import { Integridad, Proteccion } from '../components/Proteccion';
+import { cifradoDisponible } from '../engine/cripto';
 import { ScanUploader } from '../components/ScanUploader';
 import { PROFILE_IDS, PROFILES, type Weights } from '../engine/constants';
 import { prioritize } from '../engine/engine';
@@ -10,11 +14,11 @@ import { n1, plural } from '../lib/format';
 import { Modal, TopBar } from '../components/Shell';
 import { Field, PageHeader, ScoreBar, SectionTitle, Segmented, Toggle } from '../components/ui';
 import { calcularEnSegundoPlano, pingApi, UMBRAL_WORKER } from '../lib/analysis';
-import { esCancelacion, leerProyectoEnSegundoPlano } from '../lib/segundo-plano';
+import { ponerTokenApi, tokenApi, urlDeApiValida } from '../lib/api';
 import { espacio } from '../lib/persistencia';
 import { chrome, screen, useL } from '../i18n';
 import { useStore } from '../store/store';
-import { exportarProyecto } from '../lib/exportar';
+import { exportarProyecto, type ModoExportar } from '../lib/exportar';
 
 export function Settings() {
   const lang = useStore((s) => s.lang);
@@ -24,7 +28,6 @@ export function Settings() {
   const settings = useStore((s) => s.settings);
   const setSettings = useStore((s) => s.setSettings);
   const setName = useStore((s) => s.setName);
-  const replace = useStore((s) => s.replaceProject);
   const reset = useStore((s) => s.reset);
   const loadDemo = useStore((s) => s.loadDemo);
   const notify = useStore((s) => s.notify);
@@ -35,8 +38,11 @@ export function Settings() {
   const [ping, setPing] = useState<{ ok: boolean; detail: string } | null>(null);
   const [testing, setTesting] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
-  const tareaImportar = useTarea();
-  const fileRef = useRef<HTMLInputElement>(null);
+  const cifrado = useStore((s) => s.seguridad.cifrado);
+  const [fraseExportar, setFraseExportar] = useState(false);
+  const [copia, setCopia] = useState(false);
+  const [token, setToken] = useState(tokenApi);
+  const exporta = (modo: ModoExportar) => exportarProyecto(project, modo).then(() => notify(chrome[lang].exported));
   const setProfile = useStore((s) => s.setProfile);
   const [showIntel, setShowIntel] = useState(false);
   const profile: ProfileId = project.profile ?? 'defecto';
@@ -71,7 +77,7 @@ export function Settings() {
     return byProfile[p].scored.filter((x) => cur.get(x.id) !== x.band).length;
   };
   const intel = project.intel;
-  const urlErr = settings.apiUrl && !/^https?:\/\/[^\s/]+(:\d+)?\/?$/.test(settings.apiUrl) ? L('URL no válida (p. ej. http://127.0.0.1:8000)', 'Invalid URL (e.g. http://127.0.0.1:8000)') : null;
+  const urlErr = settings.apiUrl && !urlDeApiValida(settings.apiUrl) ? L('Solo se admite la API de este equipo (p. ej. http://127.0.0.1:8000)', 'Only an API on this computer is allowed (e.g. http://127.0.0.1:8000)') : null;
 
   return (
     <>
@@ -101,9 +107,10 @@ export function Settings() {
             </div>
             <div className="flex flex-wrap items-end gap-3 px-5 py-3.5">
               <div className="min-w-[260px] flex-1"><Field label={L('URL de la API', 'API URL')} error={urlErr}><input className="field num" value={settings.apiUrl} aria-invalid={!!urlErr} onChange={(e) => setSettings({ apiUrl: e.target.value.trim() })} /></Field></div>
+              <div className="min-w-[220px] flex-1"><Field label={L('Token de la API', 'API token')}><input className="field num" type="password" autoComplete="off" spellCheck={false} value={token} onChange={(e) => { setToken(e.target.value); ponerTokenApi(e.target.value); }} /></Field></div>
               <button type="button" className="btn" disabled={!!urlErr || testing} onClick={async () => { setTesting(true); setPing(await pingApi(settings.apiUrl)); setTesting(false); }}><PlugZap />{testing ? L('Probando…', 'Testing…') : L('Probar conexión', 'Test connection')}</button>
             </div>
-            {ping && <div className="px-5 py-3 text-[0.8125rem]" style={{ color: ping.ok ? 'var(--color-ok)' : 'var(--color-alta)' }}>{ping.ok ? L(`Conectado: ${ping.detail}`, `Connected: ${ping.detail}`) : L(`Sin conexión: ${ping.detail}. Arranca el backend con «uvicorn app.main:app».`, `No connection: ${ping.detail}. Start the backend with “uvicorn app.main:app”.`)}</div>}
+            {ping && <div className="px-5 py-3 text-[0.8125rem]" style={{ color: ping.ok ? 'var(--color-ok)' : 'var(--color-alta)' }}>{ping.ok ? L(`Conectado: ${ping.detail}`, `Connected: ${ping.detail}`) : L(`Sin conexión: ${ping.detail}. Arráncala con «python -m app» y pega aquí el token que escribe.`, `No connection: ${ping.detail}. Start it with “python -m app” and paste the token it prints here.`)}</div>}
           </div>
         </section>
 
@@ -169,27 +176,22 @@ export function Settings() {
           ) : null}
         </section>
 
+        <Proteccion />
+
         <section className="panel overflow-hidden">
           <SectionTitle title={L('Datos', 'Data')} detail={L('Formato JSON propio (format: ctem-nexus). Al importar se validan y sanean todos los campos.', 'Own JSON format (format: ctem-nexus). Every field is validated and sanitized on import.')} />
+          <div className="flex flex-col gap-3 border-t border-hairline px-5 py-4"><ImportarProyecto /></div>
           <div className="flex flex-wrap gap-2 border-t border-hairline px-5 py-4">
-            <button type="button" className="btn" onClick={() => { void exportarProyecto(project).then(() => notify(chrome[lang].exported)); }}><Download />{L('Exportar proyecto JSON', 'Export project JSON')}</button>
-            <input ref={fileRef} type="file" accept=".json,application/json" className="hidden" onChange={async (e) => {
-              const file = e.target.files?.[0]; e.target.value = '';
-              if (!file) return;
-              const opciones = tareaImportar.empezar();
-              try {
-                // En un Worker: un proyecto de 50.000 hallazgos (unos 50 MB) se valida sin congelar la página.
-                const p = await leerProyectoEnSegundoPlano(file, opciones);
-                tareaImportar.terminar();
-                if (!p) { notify(L('El archivo no es un proyecto de CTEM-Nexus válido.', 'The file is not a valid CTEM-Nexus project.'), 'error'); return; }
-                replace(p); notify(L(`Proyecto «${p.name}» importado: ${plural(p.assets.length, 'activo', 'activos')}, ${plural(p.findings.length, 'hallazgo', 'hallazgos')}.`, `Project “${p.name}” imported: ${plural(p.assets.length, 'asset', 'assets')}, ${plural(p.findings.length, 'finding', 'findings')}.`));
-              } catch (err) {
-                if (esCancelacion(err)) return;
-                tareaImportar.terminar();
-                notify(err instanceof Error ? err.message : L('No se pudo leer el archivo.', 'The file could not be read.'), 'error');
-              }
-            }} />
-            <button type="button" className="btn" disabled={tareaImportar.estado !== null} onClick={() => fileRef.current?.click()}><Upload />{L('Importar proyecto JSON', 'Import project JSON')}</button>
+            {cifrado
+              ? <>
+                  <button type="button" className="btn btn-primary" onClick={() => exporta({ tipo: 'llave' })}><LockKeyhole />{L('Exportar cifrado (.ctem)', 'Export encrypted (.ctem)')}</button>
+                  <button type="button" className="btn" onClick={() => exporta({ tipo: 'claro' })}><Download />{L('Exportar sin cifrar (.json)', 'Export unencrypted (.json)')}</button>
+                </>
+              : <>
+                  <button type="button" className="btn" onClick={() => exporta({ tipo: 'claro' })}><Download />{L('Exportar proyecto JSON', 'Export project JSON')}</button>
+                  {cifradoDisponible() && <button type="button" className="btn" onClick={() => setFraseExportar(true)}><LockKeyhole />{L('Exportar cifrado…', 'Encrypted export…')}</button>}
+                </>}
+            <button type="button" className="btn" disabled={!project.findings.length} onClick={() => setCopia(true)}><VenetianMask />{L('Copia para compartir…', 'Copy for sharing…')}</button>
             <button type="button" className="btn" onClick={() => { loadDemo(); notify(c.demoLoadedShort); }}><Sparkles />{c.loadDemo}</button>
             {!confirmReset
               ? <button type="button" className="btn btn-ghost btn-danger ml-auto" onClick={() => setConfirmReset(true)}><RotateCcw />{L('Borrar todo', 'Delete everything')}</button>
@@ -198,9 +200,12 @@ export function Settings() {
                   <button type="button" className="btn btn-sm btn-ghost" onClick={() => setConfirmReset(false)}>{L('Cancelar', 'Cancel')}</button>
                 </span>}
           </div>
-          {tareaImportar.estado && <div className="border-t border-hairline px-5 py-3"><ProgresoTarea estado={tareaImportar.estado} onCancelar={tareaImportar.cancelar} que={L('el proyecto', 'the project')} /></div>}
         </section>
+
+        <Integridad />
       </div>
+      <DialogoFrase modo={fraseExportar ? 'exportar' : null} onCerrar={() => setFraseExportar(false)} onAceptar={(_, frase) => exporta({ tipo: 'frase', frase })} />
+      <CopiaCompartir open={copia} onClose={() => setCopia(false)} />
       <Modal open={showIntel} onClose={() => setShowIntel(false)} title={L('Importar escáner o inteligencia', 'Import scanner or intelligence')} subtitle={L('Escáneres, validación ofensiva (ZAP, Burp, PingCastle, Certipy), CISA KEV y FIRST EPSS', 'Scanners, offensive validation (ZAP, Burp, PingCastle, Certipy), CISA KEV and FIRST EPSS')} maxWidth={720}>
         <ScanUploader onDone={() => setShowIntel(false)} />
       </Modal>

@@ -2,6 +2,48 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado semántico. La hoja de ruta está en [ROADMAP.md](ROADMAP.md).
 
+## [1.4.0] - 2026-12-22
+
+Proteger el mapa: un proyecto de CTEM-Nexus es, literalmente, la lista de por dónde entrar en una organización, y hasta
+ahora se guardaba y se exportaba legible. Ahora se puede cifrar, compartir sin nombres y comprobar que nadie lo ha
+tocado. Qué protege, de quién y de quién no: [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md).
+
+### Añadido
+- **Cifrado con frase de paso** (AES-256-GCM, PBKDF2 con 600.000 iteraciones) de lo que se guarda en el navegador y de
+  lo que se exporta (`.ctem`). Es opcional y se propone en cuanto hay datos propios. Se bloquea a mano o tras 15
+  minutos sin uso. Nadie puede recuperar una frase perdida, y se avisa antes de cifrar.
+- **Copia para compartir**: el mismo análisis con equipos, IP, dominios y responsables cambiados por seudónimos. La
+  equivalencia se queda en tu proyecto y traduce de vuelta la respuesta que te den.
+- **Integridad**: cada exportación se apunta con su SHA-256, el manifiesto se comprueba con `sha256sum -c` y el
+  importador avisa si un proyecto se retocó después de exportarlo.
+- **Zona para soltar ficheros** en todos los importadores, adaptada de Pin UI, con botón para teclado y móvil.
+- **Entregas verificables**: cada release lleva inventario de dependencias (CycloneDX), sumas y dos atestaciones
+  firmadas por la CI. Se comprueban con `gh attestation verify ctem-nexus.html -R heindall92/ctem-nexus`.
+- **Ayuda → Protección**, modelo de amenazas y el formato `.ctem` documentado con la receta para abrirlo sin la
+  herramienta.
+- **Pruebas de propiedades** en los importadores (miles de ficheros rotos o con tipos inesperados por formato) y
+  `tests/proteccion_app.py`, que comprueba la protección desde fuera.
+
+### Cambiado
+- **La API opcional exige un token** y se arranca con `python -m app`: escucha solo en `127.0.0.1`, escribe la
+  dirección que hay que abrir y sirve ella misma la herramienta. Con límites de tamaño y de ritmo y sin Swagger, que
+  cargaba código de un CDN.
+- El `ctem-nexus.html` abierto con doble clic **ya no puede usar la API** (su origen es `null`, el mismo que el de
+  cualquier fichero o página aislada): abre la dirección que escribe la API. El proyecto se lleva de un sitio a otro exportándolo.
+- En el móvil, los nombres largos de las franjas del panel ocupan varias líneas en vez de cortarse.
+
+### Corregido
+- **Seguridad (API):** un Nmap en UTF-16 esquivaba el rechazo de entidades XML y la API las expandía. Ahora se usa
+  `defusedxml`, como ya decía SECURITY.md sin ser cierto.
+- **Seguridad (API):** cualquier página abierta en el navegador podía llamar a la API, que aceptaba `Origin: null` y no
+  pedía credencial.
+- La versión de GitHub Pages no llevaba política de contenido (CSP): solo la tenía el HTML descargable.
+- Importar un Trivy con una vulnerabilidad nula o un BloodHound con un objeto nulo fallaba entero. En la API, lo
+  segundo era un error 500.
+- Un nivel de severidad con el nombre de una propiedad de JavaScript («constructor») daba un CVSS que no era un número.
+- La ayuda decía que el límite por fichero son 60 MB; son 400.
+- La prueba de accesibilidad fallaba con versiones recientes de Chrome.
+
 ## [1.3.0] - 2026-11-11
 
 Datos reales: CTEM-Nexus ya no pierde un proyecto grande ni se congela con él. Un Nessus de 6.000 hallazgos se perdía

@@ -6,6 +6,7 @@ Red bloqueada: cualquier petición que no sea file:, data: o blob: cuenta como f
 import csv
 import io
 import json
+import os
 import pathlib
 import re
 import sys
@@ -384,7 +385,7 @@ def escritorio(b, tmp):
     exportado.write_bytes(pathlib.Path(d.value.path()).read_bytes())
     datos = json.loads(exportado.read_text(encoding="utf-8"))
     J(f"{S}.reset()")
-    page.locator('input[type="file"][accept=".json,application/json"]').set_input_files(str(exportado))
+    page.get_by_label("Proyecto de CTEM-Nexus").set_input_files(str(exportado))
     esperar(page, f"{S}.project.assets.length === {len(datos['assets'])}")
     check("exportar y reimportar conserva activos y hallazgos", J(f"{S}.project.findings.length") == len(datos["findings"]))
     check("exportar y reimportar conserva el progreso de remediación", J(f"{S}.project.progress?.['H-001']") == [0], J(f"{S}.project.progress"))
@@ -857,7 +858,7 @@ def main():
     tmp = OUT / "tmp"
     tmp.mkdir(exist_ok=True)
     with sync_playwright() as p:
-        b = p.chromium.launch()
+        b = p.chromium.launch(executable_path=os.environ.get("PW_CHROMIUM") or None)
         escritorio(b, tmp)
         guardado(b, tmp)
         datos_reales(b, tmp)

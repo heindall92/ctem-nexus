@@ -5,9 +5,10 @@ import csv
 import io
 import ipaddress
 import re
-import xml.etree.ElementTree as ET
 from typing import Optional
 
+import defusedxml.ElementTree as ET
+from defusedxml import DefusedXmlException, DTDForbidden
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
@@ -47,14 +48,21 @@ def _infer_subnet(ip_str: str) -> Optional[str]:
 
 
 MAX_UPLOAD = 20_000_000
-_ENTIDAD = re.compile(rb"<!ENTITY", re.IGNORECASE)
-_DTD_INTERNA = re.compile(rb"<!DOCTYPE[^>]*(\[|SYSTEM|PUBLIC)", re.IGNORECASE)
 
 
-def rechazar_dtd(content: bytes) -> None:
-    """Rechaza XML con entidades o DTD interna/externa (XXE, «billion laughs»). Nmap solo emite `<!DOCTYPE nmaprun>`."""
-    if _ENTIDAD.search(content) or _DTD_INTERNA.search(content):
-        raise HTTPException(status_code=400, detail="El XML declara entidades o una DTD: se rechaza por seguridad.")
+def _leer_xml(content: bytes):
+    """Analiza el XML sin entidades ni DTD interna o externa (XXE, «billion laughs»), en cualquier codificación.
+
+    Un simple `<!DOCTYPE nmaprun>` sí se admite: es lo que emite Nmap."""
+    parser = ET.DefusedXMLParser(forbid_dtd=False, forbid_entities=True, forbid_external=True)
+
+    def doctype(nombre, sysid, pubid, interna):
+        if sysid or pubid or interna:
+            raise DTDForbidden(nombre, sysid, pubid)
+
+    parser.parser.StartDoctypeDeclHandler = doctype
+    parser.feed(content)
+    return parser.close()
 
 
 async def leer_limitado(file: UploadFile) -> bytes:
@@ -68,11 +76,11 @@ def parse_nmap_xml_content(content: bytes | str) -> dict:
     """Parsea el reporte XML de Nmap y genera activos y hallazgos compatibles con CTEM-Nexus."""
     if isinstance(content, str):
         content = content.encode("utf-8")
-    rechazar_dtd(content)
-
     try:
-        root = ET.fromstring(content)
-    except ET.ParseError:
+        root = _leer_xml(content)
+    except DefusedXmlException:
+        raise HTTPException(status_code=400, detail="El XML declara entidades o una DTD: se rechaza por seguridad.")
+    except (ET.ParseError, ValueError, LookupError):
         raise HTTPException(status_code=400, detail="El archivo XML proporcionado no es válido o está corrupto.")
 
     assets = []
@@ -320,6 +328,11 @@ class BloodHoundImport(BaseModel):
     raw: Optional[str] = None
 
 
+def _texto(v: object) -> str:
+    """Texto de un valor de un fichero ajeno; cualquier otra cosa (lista, objeto, nulo) cuenta como vacío."""
+    return str(v) if isinstance(v, (str, int, float)) and not isinstance(v, bool) else ""
+
+
 def parse_bloodhound_json_content(content: str | bytes) -> dict:
     """Parsea el reporte JSON de BloodHound / SharpHound para Active Directory."""
     import json
@@ -331,7 +344,10 @@ def parse_bloodhound_json_content(content: str | bytes) -> dict:
     except Exception:
         raise HTTPException(status_code=400, detail="El contenido no es un JSON válido de BloodHound.")
 
-    items = payload if isinstance(payload, list) else (payload.get("data") or payload.get("computers") or payload.get("users") or [])
+    if isinstance(payload, dict):
+        payload = next((payload[k] for k in ("data", "computers", "users") if isinstance(payload.get(k), list) and payload[k]), [])
+    # Un nulo o un número suelto no es un objeto del directorio: se salta, como en el motor local.
+    items = [i for i in payload if isinstance(i, dict)] if isinstance(payload, list) else []
     if not items:
         raise HTTPException(status_code=400, detail="No se encontraron objetos de Active Directory en el archivo.")
 
@@ -342,19 +358,19 @@ def parse_bloodhound_json_content(content: str | bytes) -> dict:
     comp_map = {}
 
     for item in items:
-        props = item.get("Properties") or item.get("properties") or item
-        name = props.get("name") or props.get("Name") or ""
+        props = next((p for p in (item.get("Properties"), item.get("properties")) if isinstance(p, dict)), item)
+        name = _texto(props.get("name") or props.get("Name")).strip()
         if not name:
             continue
 
         clean_name = re.sub(r"^[^\\]*\\", "", name)
         clean_name = re.sub(r"@[^.]+.*$", "", clean_name).strip()
 
-        os_str = (props.get("operatingsystem") or props.get("OperatingSystem") or "").lower()
-        is_comp = bool(props.get("operatingsystem") or (props.get("PrimaryGroupSID") or "").endswith("-516") or "$" in name)
+        os_str = _texto(props.get("operatingsystem") or props.get("OperatingSystem")).lower()
+        is_comp = bool(props.get("operatingsystem") or _texto(props.get("PrimaryGroupSID")).endswith("-516") or "$" in name)
         high_val = bool(props.get("highvalue"))
         unconstrained = bool(props.get("unconstraineddelegation") or props.get("UnconstrainedDelegation"))
-        primary_sid = props.get("PrimaryGroupSID") or props.get("primarygroupsid") or ""
+        primary_sid = _texto(props.get("PrimaryGroupSID") or props.get("primarygroupsid"))
 
         if is_comp:
             is_dc = primary_sid.endswith("-516") or "domain controller" in os_str or "DC" in name.upper()

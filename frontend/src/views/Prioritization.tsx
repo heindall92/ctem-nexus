@@ -17,6 +17,7 @@ import type { Band, Finding, FindingKind, FindingStatus } from '../engine/types'
 import { Drawer, Modal, TopBar } from '../components/Shell';
 import { BandBadge, DemoBadge, Empty, PageHeader, Field, Score, ScoreBar, Segmented } from '../components/ui';
 import { useResult } from '../lib/analysis';
+import { ZonaSoltar } from '../components/ZonaSoltar';
 import { download, readFile } from '../lib/download';
 import { explanationIn, factorsIn } from '../engine/explain';
 import { BAND_COLOR, kindLabel, n1, pct, statusLabel, plural } from '../lib/format';
@@ -48,7 +49,7 @@ export function Prioritization() {
   const [showNmap, setShowNmap] = useState(false);
   const [showScan, setShowScan] = useState(false);
   const [showBloodhound, setShowBloodhound] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
+  const [showTabla, setShowTabla] = useState(false);
   // Listas largas: solo se pinta lo visible, y solo la tabla (escritorio) o solo las tarjetas (móvil), no las dos.
   const escritorio = useMedia('(min-width: 640px)');
   const tablaCont = useRef<HTMLDivElement>(null);
@@ -99,11 +100,10 @@ export function Prioritization() {
           badge={project.demo ? <DemoBadge /> : undefined}
           lead={L('Cada hallazgo con su puntuación de 0 a 100, explicada factor a factor: severidad, explotación real (KEV, EPSS), criticidad, exposición y cercanía a un activo crítico.', 'Every finding with its 0–100 score, explained factor by factor: severity, real exploitation (KEV, EPSS), criticality, exposure and closeness to a critical asset.')}
           actions={<>
-            <input ref={fileRef} type="file" accept=".json,.csv,application/json,text/csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void onImport(f); e.target.value = ''; }} />
             <button type="button" className="btn" onClick={() => setShowScan(true)}><FileSearch className="size-4" />{L('Importar escáner', 'Import scanner')}</button>
             <button type="button" className="btn" onClick={() => setShowNmap(true)}><Radar className="size-4" />{c.importNmap}</button>
             <button type="button" className="btn" onClick={() => setShowBloodhound(true)}><Users className="size-4" />{c.importBh}</button>
-            <button type="button" className="btn" onClick={() => fileRef.current?.click()}><Upload className="size-4" />{L('Importar JSON/CSV', 'Import JSON/CSV')}</button>
+            <button type="button" className="btn" onClick={() => setShowTabla(true)}><Upload className="size-4" />{L('Importar JSON/CSV', 'Import JSON/CSV')}</button>
             <button type="button" className="btn btn-primary" onClick={() => setEditing('nuevo')} disabled={project.assets.length === 0}><Plus className="size-4" />{L('Añadir hallazgo', 'Add finding')}</button>
           </>}
         />
@@ -305,6 +305,15 @@ export function Prioritization() {
         <NmapUploader onDone={() => setShowNmap(false)} />
       </Modal>
 
+      <Modal open={showTabla} onClose={() => setShowTabla(false)} title={L('Importar hallazgos en JSON o CSV', 'Import findings as JSON or CSV')} subtitle={L('Para los que ya tienes en una hoja de cálculo o en otra herramienta', 'For the ones you already keep in a spreadsheet or another tool')} maxWidth={620}>
+        <div data-testid="importador-tabla">
+          <ZonaSoltar
+            icono={<FileSpreadsheet />} accept=".json,.csv,application/json,text/csv" onFichero={(f) => { setShowTabla(false); void onImport(f); }}
+            titulo={L('Arrastra aquí el JSON o el CSV', 'Drop the JSON or CSV here')} detalle={L('El CSV usa las columnas de la plantilla. El archivo no sale de este navegador.', 'The CSV uses the template’s columns. The file never leaves this browser.')}
+            boton={L('Elegir archivo', 'Choose file')} etiqueta={L('Hallazgos en JSON o CSV', 'Findings as JSON or CSV')}
+          />
+        </div>
+      </Modal>
       <Modal open={showBloodhound} onClose={() => setShowBloodhound(false)} title={L('Ingesta de Active Directory (BloodHound)', 'Active Directory intake (BloodHound)')} maxWidth={680}>
         <BloodHoundUploader onDone={() => setShowBloodhound(false)} />
       </Modal>

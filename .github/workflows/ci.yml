@@ -47,7 +47,8 @@ jobs:
 
   navegador:
     # e2e (flujos, CSP, red bloqueada) y accesibilidad (axe-core, WCAG 2.2 AA) sobre el HTML autocontenido.
-    runs-on: ubuntu-latest
+    # Fijada: Playwright 1.56 no instala Chromium en Ubuntu 26.04, que es a lo que apunta «latest».
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -61,8 +62,10 @@ jobs:
           python-version: '3.12'
       - run: npm ci && npm run build
         working-directory: frontend
-      - run: pip install -r tests/requirements.txt && python -m playwright install --with-deps chromium
+      - run: pip install -r tests/requirements.txt -r backend/requirements.txt && python -m playwright install --with-deps chromium
       - run: python tests/e2e_app.py
+      # Cifrado, copia para compartir e integridad comprobados desde fuera; API con token y dist/ servidos por HTTP.
+      - run: python tests/proteccion_app.py
       - run: python tests/a11y_app.py
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -73,7 +76,8 @@ jobs:
   carga:
     # Fase 8: proyecto sintético de 50.000 hallazgos y 2.000 activos. Importar, calcular, cada vista, recargar y
     # exportar sin perder nada y sin bloquear la página. Las cifras quedan en el resumen de la ejecución.
-    runs-on: ubuntu-latest
+    # Fijada: Playwright 1.56 no instala Chromium en Ubuntu 26.04, que es a lo que apunta «latest».
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

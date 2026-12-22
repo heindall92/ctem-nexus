@@ -36,7 +36,7 @@ page.on('request', (r) => { if (!/^(file|data|blob):/.test(r.url())) problems.pu
 
 const nav = (name) => page.getByRole('navigation', { name: 'Secciones' }).getByRole('button', { name }).click();
 const quiet = async () => {
-  for (const b of await page.getByRole('button', { name: /^(Ocultar aviso|Cerrar aviso)$/ }).all()) await b.click().catch(() => {});
+  for (const b of await page.getByRole('button', { name: /^(Ocultar aviso|Cerrar aviso)$/ }).all()) await b.click({ timeout: 1000 }).catch(() => {});  // bajo un diálogo no se pueden pulsar
   await page.waitForTimeout(300);
 };
 const shot = async (file, locator) => {

@@ -2,7 +2,7 @@
  * Detecta el formato, enseña el plan (qué se crea, qué se actualiza, qué se reabre) y solo entonces lo aplica.
  * Todo ocurre en el navegador: el fichero no sale del equipo. */
 import { AlertCircle, CheckCircle2, ChevronRight, FileSearch, RotateCcw, ShieldAlert } from 'lucide-react';
-import { useMemo, useState, type DragEvent } from 'react';
+import { useMemo, useState } from 'react';
 import { applyIntel, type EpssCatalog, type KevCatalog } from '../engine/intel';
 import { planImport, type ImportPlan } from '../engine/merge';
 import { MAX_ITEMS, reducirEscaneo, SOURCE_LABEL, type DetectedFormat, type ModoReduccion, type ResumenEscaneo, type ScanParse } from '../engine/scanners';
@@ -10,6 +10,7 @@ import { useL } from '../i18n';
 import { locale, plural } from '../lib/format';
 import { esCancelacion, leerEscaneoEnSegundoPlano } from '../lib/segundo-plano';
 import { useStore } from '../store/store';
+import { ZonaSoltar } from './ZonaSoltar';
 import { ProgresoTarea, useTarea } from './ProgresoTarea';
 const ACCEPT = '.nessus,.xml,.json,.jsonl,.sarif,.csv,.gz,application/json,text/xml,text/csv,application/gzip';
 
@@ -40,7 +41,6 @@ export function ScanUploader({ onDone }: { onDone?: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [parsed, setParsed] = useState<Parsed | null>(null);
   const [target, setTarget] = useState('');
-  const [dragging, setDragging] = useState(false);
   const today = new Date().toISOString().slice(0, 10);
 
   const wrongTool = (f: DetectedFormat) => ({
@@ -101,29 +101,19 @@ export function ScanUploader({ onDone }: { onDone?: () => void }) {
     onDone?.();
   };
 
-  const onDrop = (e: DragEvent) => { e.preventDefault(); setDragging(false); const f = e.dataTransfer.files?.[0]; if (f) void handle(f); };
   const aName = new Map(project.assets.map((a) => [a.id, a.name]));
   const intel = project.intel;
 
   return (
     <div className="flex flex-col gap-5 text-sm" data-testid="importador-escaner">
-      <div
-        onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={onDrop}
-        className={`flex flex-col items-center rounded-2xl border-2 border-dashed px-5 py-7 text-center transition-colors ${dragging ? 'border-accent bg-accent/10' : 'border-hairline-strong bg-ground'}`}
-      >
-        <div className="grid size-11 place-items-center rounded-xl bg-surface-2 text-accent"><FileSearch className="size-5" /></div>
-        <p className="mt-3 text-[0.875rem] font-medium">{L('Arrastra aquí el informe o elígelo', 'Drop the report here or choose it')}</p>
-        <p className="mt-1 max-w-[52ch] text-xs leading-relaxed text-ink-3">
-          Nessus · OpenVAS / Greenbone · Nuclei · Trivy · SARIF 2.1.0 · OWASP ZAP · Burp Suite · PingCastle · Certipy · CISA KEV · FIRST EPSS (.csv / .gz).{' '}
-          {L('Se detecta el formato solo. El archivo no sale de este navegador.', 'The format is detected automatically. The file never leaves this browser.')}
-        </p>
-        <label className="btn btn-sm mt-4 cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent">
-          {busy ? L('Leyendo…', 'Reading…') : parsed ? L('Elegir otro archivo', 'Choose another file') : L('Elegir archivo', 'Choose file')}
-          <input type="file" accept={ACCEPT} className="sr-only" aria-label={L('Archivo de escáner o de inteligencia', 'Scanner or intelligence file')} onChange={(e) => { const f = e.target.files?.[0]; if (f) void handle(f); e.target.value = ''; }} />
-        </label>
-      </div>
+      <ZonaSoltar
+        icono={<FileSearch />} accept={ACCEPT} ocupado={busy} onFichero={(f) => void handle(f)}
+        titulo={L('Arrastra aquí el informe o elígelo', 'Drop the report here or choose it')}
+        detalle={<>Nessus · OpenVAS / Greenbone · Nuclei · Trivy · SARIF 2.1.0 · OWASP ZAP · Burp Suite · PingCastle · Certipy · CISA KEV · FIRST EPSS (.csv / .gz).{' '}
+          {L('Se detecta el formato solo. El archivo no sale de este navegador.', 'The format is detected automatically. The file never leaves this browser.')}</>}
+        boton={parsed ? L('Elegir otro archivo', 'Choose another file') : L('Elegir archivo', 'Choose file')}
+        etiqueta={L('Archivo de escáner o de inteligencia', 'Scanner or intelligence file')}
+      />
 
       {error && (
         <div role="alert" className="flex items-start gap-2 rounded-xl px-3.5 py-3 text-[0.8125rem] text-critica shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--color-critica)_35%,transparent)]" style={{ background: 'color-mix(in oklab, var(--color-critica) 8%, transparent)' }}>
