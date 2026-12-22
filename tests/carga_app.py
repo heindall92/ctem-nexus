@@ -124,6 +124,12 @@ def main():
         page.evaluate("window.__largas = []")
         with page.expect_download(timeout=60000) as d:
             page.get_by_role("button", name="Exportar proyecto JSON").click()
+        # Se apunta la exportación, se repinta la vista y se guarda: también cuenta (antes se leía sin esperarlo y el
+        # resultado dependía de quién llegara primero).
+        esperar(page, f"({S}.project.exportaciones ?? []).length === 1", 30000)
+        page.wait_for_timeout(500)
+        esperar(page, f"{S}.guardado.estado === 'guardado'", 30000)
+        page.wait_for_timeout(200)
         cifras["exportar_tarea_max_ms"] = max(page.evaluate("window.__largas") or [0])
         exportado = json.loads(pathlib.Path(d.value.path()).read_text(encoding="utf-8"))
         check("el proyecto exportado lleva los 50.000 hallazgos y los 2.000 activos", len(exportado["findings"]) == HALLAZGOS and len(exportado["assets"]) == ACTIVOS)

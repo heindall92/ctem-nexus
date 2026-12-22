@@ -7,6 +7,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). V
 ### Corregido
 - Al abrir un panel con el equipo muy cargado, el foco saltaba al panel después de que empezaras a escribir y se perdía
   lo que tecleabas en ese instante. Pasaba en todos los paneles y ventanas.
+- «Ajustes y datos» repetía la comparación de perfiles en cada repintado: con 50.000 hallazgos, la página se paraba al
+  exportar y al escribir el nombre del proyecto. Ahora se hace una sola vez por resultado.
 
 ## [1.5.0] - 2026-12-22
 
