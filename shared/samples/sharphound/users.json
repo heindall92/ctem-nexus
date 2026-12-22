@@ -1,0 +1,81 @@
+{
+ "_aviso": "Exportación FICTICIA para probar CTEM-Nexus. Dominio, SID y cuentas inventados.",
+ "data": [
+  {
+   "Properties": {
+    "name": "ADMINISTRATOR@EJEMPLO-FICTICIO.TEST",
+    "domain": "EJEMPLO-FICTICIO.TEST",
+    "admincount": true,
+    "enabled": true
+   },
+   "PrimaryGroupSID": "S-1-5-21-1111111111-2222222222-3333333333-513",
+   "Aces": [],
+   "ObjectIdentifier": "S-1-5-21-1111111111-2222222222-3333333333-500",
+   "IsDeleted": false
+  },
+  {
+   "Properties": {
+    "name": "SVC_BACKUP@EJEMPLO-FICTICIO.TEST",
+    "domain": "EJEMPLO-FICTICIO.TEST",
+    "hasspn": true,
+    "enabled": true
+   },
+   "PrimaryGroupSID": "S-1-5-21-1111111111-2222222222-3333333333-513",
+   "Aces": [],
+   "ObjectIdentifier": "S-1-5-21-1111111111-2222222222-3333333333-1100",
+   "IsDeleted": false
+  },
+  {
+   "Properties": {
+    "name": "BECARIO.RRHH@EJEMPLO-FICTICIO.TEST",
+    "domain": "EJEMPLO-FICTICIO.TEST",
+    "dontreqpreauth": true,
+    "enabled": true
+   },
+   "PrimaryGroupSID": "S-1-5-21-1111111111-2222222222-3333333333-513",
+   "Aces": [],
+   "ObjectIdentifier": "S-1-5-21-1111111111-2222222222-3333333333-1101",
+   "IsDeleted": false
+  },
+  {
+   "Properties": {
+    "name": "LAURA.SOPORTE@EJEMPLO-FICTICIO.TEST",
+    "domain": "EJEMPLO-FICTICIO.TEST",
+    "enabled": true
+   },
+   "PrimaryGroupSID": "S-1-5-21-1111111111-2222222222-3333333333-513",
+   "Aces": [],
+   "ObjectIdentifier": "S-1-5-21-1111111111-2222222222-3333333333-1102",
+   "IsDeleted": false
+  },
+  {
+   "Properties": {
+    "name": "ADM.PEDRO@EJEMPLO-FICTICIO.TEST",
+    "domain": "EJEMPLO-FICTICIO.TEST",
+    "admincount": true,
+    "enabled": true
+   },
+   "PrimaryGroupSID": "S-1-5-21-1111111111-2222222222-3333333333-513",
+   "Aces": [],
+   "ObjectIdentifier": "S-1-5-21-1111111111-2222222222-3333333333-1103",
+   "IsDeleted": false
+  },
+  {
+   "Properties": {
+    "name": "ANA.VENTAS@EJEMPLO-FICTICIO.TEST",
+    "domain": "EJEMPLO-FICTICIO.TEST",
+    "enabled": true
+   },
+   "PrimaryGroupSID": "S-1-5-21-1111111111-2222222222-3333333333-513",
+   "Aces": [],
+   "ObjectIdentifier": "S-1-5-21-1111111111-2222222222-3333333333-1104",
+   "IsDeleted": false
+  }
+ ],
+ "meta": {
+  "methods": 0,
+  "type": "users",
+  "count": 6,
+  "version": 6
+ }
+}

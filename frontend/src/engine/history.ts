@@ -4,7 +4,7 @@ import type { Snapshot } from './io';
 import { slaInfo } from './sla';
 import type { EngineResult, Finding, ProfileId } from './types';
 
-export function snapshotOf(result: EngineResult, findings: Finding[], profile: ProfileId, today: Date, label = ''): Snapshot {
+export function snapshotOf(result: EngineResult, findings: Finding[], profile: ProfileId, today: Date, label = '', scenario = ''): Snapshot {
   const fById = new Map(findings.map((f) => [f.id, f]));
   const overdue = result.scored.filter((s) => {
     const f = fById.get(s.id);
@@ -23,6 +23,7 @@ export function snapshotOf(result: EngineResult, findings: Finding[], profile: P
     accepted: s.accepted,
     overdue,
     mttrDays: s.mttrDays,
+    ...(scenario ? { scenario } : {}),
   };
 }
 

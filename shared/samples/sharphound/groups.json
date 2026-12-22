@@ -1,0 +1,95 @@
+{
+ "_aviso": "Exportación FICTICIA para probar CTEM-Nexus. Dominio, SID y cuentas inventados.",
+ "data": [
+  {
+   "Properties": {
+    "name": "DOMAIN ADMINS@EJEMPLO-FICTICIO.TEST",
+    "domain": "EJEMPLO-FICTICIO.TEST",
+    "highvalue": true
+   },
+   "Members": [
+    {
+     "ObjectIdentifier": "S-1-5-21-1111111111-2222222222-3333333333-500",
+     "ObjectType": "User"
+    },
+    {
+     "ObjectIdentifier": "S-1-5-21-1111111111-2222222222-3333333333-1103",
+     "ObjectType": "User"
+    }
+   ],
+   "Aces": [
+    {
+     "PrincipalSID": "S-1-5-21-1111111111-2222222222-3333333333-1202",
+     "PrincipalType": "Group",
+     "RightName": "AddMember",
+     "IsInherited": false
+    }
+   ],
+   "ObjectIdentifier": "S-1-5-21-1111111111-2222222222-3333333333-512",
+   "IsDeleted": false
+  },
+  {
+   "Properties": {
+    "name": "DOMAIN USERS@EJEMPLO-FICTICIO.TEST",
+    "domain": "EJEMPLO-FICTICIO.TEST"
+   },
+   "Members": [],
+   "Aces": [],
+   "ObjectIdentifier": "S-1-5-21-1111111111-2222222222-3333333333-513",
+   "IsDeleted": false
+  },
+  {
+   "Properties": {
+    "name": "SOPORTE N1@EJEMPLO-FICTICIO.TEST",
+    "domain": "EJEMPLO-FICTICIO.TEST"
+   },
+   "Members": [
+    {
+     "ObjectIdentifier": "S-1-5-21-1111111111-2222222222-3333333333-1102",
+     "ObjectType": "User"
+    }
+   ],
+   "Aces": [],
+   "ObjectIdentifier": "S-1-5-21-1111111111-2222222222-3333333333-1201",
+   "IsDeleted": false
+  },
+  {
+   "Properties": {
+    "name": "OPERADORES DE IDENTIDAD@EJEMPLO-FICTICIO.TEST",
+    "domain": "EJEMPLO-FICTICIO.TEST"
+   },
+   "Members": [],
+   "Aces": [
+    {
+     "PrincipalSID": "S-1-5-21-1111111111-2222222222-3333333333-1100",
+     "PrincipalType": "User",
+     "RightName": "GenericAll",
+     "IsInherited": false
+    }
+   ],
+   "ObjectIdentifier": "S-1-5-21-1111111111-2222222222-3333333333-1202",
+   "IsDeleted": false
+  },
+  {
+   "Properties": {
+    "name": "VENTAS@EJEMPLO-FICTICIO.TEST",
+    "domain": "EJEMPLO-FICTICIO.TEST"
+   },
+   "Members": [
+    {
+     "ObjectIdentifier": "S-1-5-21-1111111111-2222222222-3333333333-1104",
+     "ObjectType": "User"
+    }
+   ],
+   "Aces": [],
+   "ObjectIdentifier": "S-1-5-21-1111111111-2222222222-3333333333-1203",
+   "IsDeleted": false
+  }
+ ],
+ "meta": {
+  "methods": 0,
+  "type": "groups",
+  "count": 5,
+  "version": 6
+ }
+}

@@ -1,5 +1,7 @@
 """CTEM-Nexus · motor de priorización y rutas de ataque (traducción línea a línea de frontend/src/engine/engine.ts).
 
+El cálculo del grafo está en grafo.py.
+
 Mismas constantes, mismo orden de operaciones, mismo redondeo y mismos textos. La paridad se comprueba con
 shared/golden-demo.json (backend/tests/test_parity.py). Fórmula documentada en docs/SCORING.md.
 Trabaja con diccionarios en camelCase (el mismo JSON que usa la interfaz).
@@ -10,7 +12,11 @@ import math
 from datetime import date
 from typing import Any
 
-ENGINE_VERSION = "1.3.0"
+from .grafo import (
+    INTERNET_ID, Grafo, contable, contar_lista, contar_rutas, detalle_objetivos, proporcion, r4, rutas_mas_probables, segmentos_de,
+)
+
+ENGINE_VERSION = "1.4.0"
 
 PROFILES = {
     "defecto": {"severidad": 30, "explotabilidad": 25, "criticidad": 20, "exposicion": 10, "proximidad": 15},
@@ -33,11 +39,14 @@ SLA_POLICIES = {
 }
 DEFAULT_SLA_POLICY = "estandar"
 BAND_LABEL = {"critica": "Crítica", "alta": "Alta", "media": "Media", "baja": "Baja"}
-MAX_PATH_DEPTH = 8
-MAX_PATHS = 2000
+PROB_VALIDADO = 1
+PROB_KEV = 0.9
+PROB_EXPLOIT = 0.6
+PROB_MINIMA = 0.1
+PROB_MANUAL = 0.8
 CHOKE_SHARE = 0.4
 CHOKE_MIN_PATHS = 2
-INTERNET_ID = "internet"
+TIPOS_IDENTIDAD = ("identidad", "grupo", "cuenta_servicio", "plantilla")
 
 Json = dict[str, Any]
 
@@ -78,14 +87,29 @@ def band_for(score: float) -> str:
 
 # ───────────────────────── Grafo ─────────────────────────
 
-def build_graph(inp: Json) -> tuple[list[Json], list[Json]]:
+def is_crown(a: Json) -> bool:
+    """¿Es un objetivo del atacante? Lo elegido a mano manda; si no, la criticidad 5."""
+    return a["crown"] if a.get("crown") is not None else a["criticality"] == 5
+
+
+def step_probability(f: Json) -> float:
+    """Probabilidad estimada de que un hallazgo dé el paso que promete (ver docs/SCORING.md)."""
+    if f.get("status") == "validado":
+        return PROB_VALIDADO
+    return max(PROB_MINIMA, PROB_KEV if f.get("kev") else 0, PROB_EXPLOIT if f.get("exploitPublic") else 0, _clamp(float(f.get("epss") or 0), 0, 1))
+
+
+def build_graph(inp: Json) -> tuple[list[Json], list[Json], list[str]]:
     assets = inp.get("assets", [])
-    ids = {a["id"] for a in assets}
-    nodes: list[Json] = [{"id": INTERNET_ID, "label": "Internet", "type": "internet", "criticality": 0, "entry": False, "crown": False}]
+    ids = {a["id"]: a for a in assets}
+    esc = inp.get("scenario") or None
+    entrada = list(dict.fromkeys(esc["assets"] if esc else [a["id"] for a in assets if a.get("internetExposed")]))
+    en_entrada = set(entrada)
+    nodes: list[Json] = [{"id": INTERNET_ID, "label": esc["name"] if esc else "Internet", "type": "origen" if esc else "internet", "criticality": 0, "entry": False, "crown": False}]
     for a in sorted(assets, key=lambda a: a["id"]):
         nodes.append({
             "id": a["id"], "label": a["name"], "type": a["type"], "criticality": a["criticality"],
-            "entry": bool(a.get("internetExposed")), "crown": a["criticality"] == 5,
+            "entry": a["id"] in en_entrada, "crown": is_crown(a),
         })
     edges: dict[str, Json] = {}
 
@@ -99,7 +123,7 @@ def build_graph(inp: Json) -> tuple[list[Json], list[Json]]:
         eid = f"{frm}->{to}"
         e = edges.get(eid)
         if e is None:
-            e = {"id": eid, "from": frm, "to": to, "techniques": [], "findingIds": [], "manual": False}
+            e = {"id": eid, "from": frm, "to": to, "techniques": [], "findingIds": [], "manual": False, "probability": 1}
             edges[eid] = e
         if technique not in e["techniques"]:
             e["techniques"].append(technique)
@@ -108,28 +132,55 @@ def build_graph(inp: Json) -> tuple[list[Json], list[Json]]:
         if manual:
             e["manual"] = True
 
-    for a in assets:
-        if a.get("internetExposed"):
-            add(INTERNET_ID, a["id"], "Expuesto a Internet", None, False)
+    # La red: un movimiento por un hallazgo solo cuenta si el segmento de origen llega al de destino.
+    net = inp.get("network") or None
+    red = net if net and net.get("enabled") else None
+    segmento = segmentos_de(assets, red) if red else {}
+    reglas = {(r["from"], r["to"]) for r in (red.get("rules") or [])} if red else set()
+
+    def llega(frm: str, to: str) -> bool:
+        if not red:
+            return True
+        a, b = ids.get(frm), ids.get(to)
+        if not a or not b or a["type"] in TIPOS_IDENTIDAD or b["type"] in TIPOS_IDENTIDAD:
+            return True
+        sa, sb = segmento.get(frm), segmento.get(to)
+        return sa is None or sb is None or sa == sb or (sa, sb) in reglas
+
+    cortados: set[str] = set()
+    for aid in entrada:
+        add(INTERNET_ID, aid, "Punto de partida" if esc else "Expuesto a Internet", None, False)
+    prob: dict[str, float] = {}
     for f in inp.get("findings", []):
         leads = f.get("leadsTo") or []
         if not _enables_movement(f) or not leads:
             continue
         frm = f.get("edgeFrom") or f["assetId"]
+        prob[f["id"]] = step_probability(f)
         for to in leads:
-            add(frm, to, f.get("technique") or f["title"], f["id"], False)
+            if llega(frm, to):
+                add(frm, to, f.get("technique") or f["title"], f["id"], False)
+            else:
+                cortados.add(f"{frm}->{to}")
+    # Las aristas manuales son hechos que afirma el analista: la red no las filtra. Las de Internet, solo sin escenario.
+    seguras: set[str] = set()
     for m in inp.get("edges", []):
-        add(m["from"], m["to"], m["technique"], None, True)
-    return nodes, sorted(edges.values(), key=lambda e: e["id"])
-
-
-def _adjacency(edges: list[Json]) -> dict[str, list[str]]:
-    adj: dict[str, list[str]] = {}
-    for e in edges:
-        adj.setdefault(e["from"], []).append(e["to"])
-    for lst in adj.values():
-        lst.sort()
-    return adj
+        if m["from"] != INTERNET_ID or not esc:
+            add(m["from"], m["to"], m["technique"], None, True)
+            if m.get("certain"):
+                seguras.add(f"{m['from']}->{m['to']}")
+    out = sorted(edges.values(), key=lambda e: e["id"])
+    for e in out:
+        e["techniques"].sort()
+        e["findingIds"].sort()
+        # Basta con que funcione uno de los hallazgos (o la relación manual): 1 − producto de los fallos.
+        if e["from"] == INTERNET_ID and not e["manual"] and not e["findingIds"]:
+            continue
+        falla = 1 if not e["manual"] else 0 if e["id"] in seguras else 1 - PROB_MANUAL
+        for fid in e["findingIds"]:
+            falla *= 1 - prob[fid]
+        e["probability"] = 1 if e["from"] == INTERNET_ID and e["to"] in en_entrada else r4(1 - falla)
+    return nodes, out, sorted(x for x in cortados if x not in edges)
 
 
 def hops_to_crown(nodes: list[Json], edges: list[Json]) -> dict[str, int]:
@@ -157,66 +208,44 @@ def hops_to_crown(nodes: list[Json], edges: list[Json]) -> dict[str, int]:
 
 
 def analyze_graph(inp: Json) -> Json:
-    nodes, edges = build_graph(inp)
-    crown = {n["id"] for n in nodes if n["crown"]}
-    adj = _adjacency(edges)
-    paths: list[Json] = []
-    state = {"truncated": False}
-    stack = [INTERNET_ID]
-    on_path = {INTERNET_ID}
+    nodes, edges, blocked = build_graph(inp)
+    g = Grafo(nodes, edges)
+    paths, completa = rutas_mas_probables(g)
+    # Si la lista está entera, contar es contarla; si no, programación dinámica sobre el grafo condensado.
+    c = contar_lista(g, paths) if completa else contar_rutas(g)
+    node_count = {g.ids[i]: contable(x) for i, x in enumerate(c.por_nodo) if x > 0}
+    edge_count = {g.aristas[k]["id"]: contable(x) for k, x in enumerate(c.por_arista) if x > 0}
+    targets = detalle_objetivos(nodes, g, c)
 
-    def dfs(cur: str) -> None:
-        if state["truncated"]:
-            return
-        for nxt in adj.get(cur, []):
-            if nxt in on_path:
-                continue
-            stack.append(nxt)
-            on_path.add(nxt)
-            if nxt in crown:
-                if len(paths) >= MAX_PATHS:
-                    state["truncated"] = True
-                else:
-                    paths.append({"nodes": list(stack), "target": nxt, "length": len(stack) - 1})
-            if not state["truncated"] and len(stack) - 1 < MAX_PATH_DEPTH:
-                dfs(nxt)
-            stack.pop()
-            on_path.discard(nxt)
-            if state["truncated"]:
-                return
-
-    if crown:
-        dfs(INTERNET_ID)
-
-    node_count: dict[str, int] = {}
-    edge_count: dict[str, int] = {}
-    for p in paths:
-        ns = p["nodes"]
-        for n in ns[1:-1]:
-            node_count[n] = node_count.get(n, 0) + 1
-        for a, b in zip(ns, ns[1:]):
-            eid = f"{a}->{b}"
-            edge_count[eid] = edge_count.get(eid, 0) + 1
-    total = len(paths)
+    # Estrangulamiento: en ≥ 40 % de las rutas o paso obligado hacia ≥ 40 % de los objetivos alcanzables.
+    aisla: dict[str, list[str]] = {}
+    alcanzables = [t for t in targets if t["hops"] is not None]
+    for t in alcanzables:
+        for x in t["mustPass"]:
+            aisla.setdefault(x, []).append(t["id"])
     label = {n["id"]: n["label"] for n in nodes}
-
-    def is_choke(c: int) -> bool:
-        return total > 0 and c >= CHOKE_MIN_PATHS and c / total >= CHOKE_SHARE
-
     chokes: list[Json] = []
-    for nid in sorted(node_count):
-        c = node_count[nid]
-        if is_choke(c):
-            chokes.append({"id": nid, "kind": "nodo", "label": label.get(nid, nid), "paths": c, "share": r1((c / total) * 1000) / 1000})
-    for eid in sorted(edge_count):
-        c = edge_count[eid]
-        if is_choke(c):
-            frm, to = eid.split("->")
-            chokes.append({"id": eid, "kind": "arista", "label": f"{label.get(frm, frm)} → {label.get(to, to)}", "paths": c, "share": r1((c / total) * 1000) / 1000})
-    chokes.sort(key=lambda c: (-c["paths"], 0 if c["kind"] == "nodo" else 1, c["id"]))
+
+    def poner(cid: str, kind: str, texto: str, cuenta: int) -> None:
+        isolates = sorted(aisla.get(cid, []))
+        share = proporcion(cuenta, c.total)
+        if cuenta < CHOKE_MIN_PATHS or (share < CHOKE_SHARE and len(isolates) / len(alcanzables) < CHOKE_SHARE):
+            return
+        chokes.append({"id": cid, "kind": kind, "label": texto, "paths": contable(cuenta), "share": share, "isolates": isolates})
+
+    for i, x in enumerate(c.por_nodo):
+        poner(g.ids[i], "nodo", label[g.ids[i]], x)
+    for k, x in enumerate(c.por_arista):
+        e = g.aristas[k]
+        poner(e["id"], "arista", f"{label[e['from']]} → {label[e['to']]}", x)
+    chokes.sort(key=lambda x: (-x["paths"], 0 if x["kind"] == "nodo" else 1, x["id"]))
+
+    # Con el recuento completo, un nodo participa si alguna ruta lo toca; si no, si está entre el origen y un objetivo.
+    on_path = [x for i, x in enumerate(g.ids) if i != g.origen and (c.modo == "mas_cortas" or c.por_nodo[i] > 0 or c.por_objetivo[i] > 0)]
     return {
-        "nodes": nodes, "edges": edges, "paths": paths, "truncated": state["truncated"], "chokePoints": chokes,
-        "nodePathCount": node_count, "edgePathCount": edge_count,
+        "nodes": nodes, "edges": edges, "paths": paths, "truncated": c.modo == "mas_cortas" or c.total > len(paths),
+        "total": contable(c.total), "countMode": c.modo, "targets": targets, "onPath": on_path,
+        "chokePoints": chokes, "nodePathCount": node_count, "edgePathCount": edge_count, "blockedByNetwork": blocked,
     }
 
 
@@ -331,10 +360,18 @@ def summarize(inp: Json, scored: list[Json], graph: Json) -> Json:
         "kevOpen": sum(1 for s in open_ if by_id[s["id"]].get("kev")),
         "assetsAtRisk": len(at_risk),
         "chokePoints": sum(1 for c in graph["chokePoints"] if c["kind"] == "nodo"),
-        "attackPaths": len(graph["paths"]),
+        "attackPaths": graph["total"],
         "mttrDays": mttr,
         "accepted": sum(1 for f in inp.get("findings", []) if f.get("status") == "aceptado"),
     }
+
+
+def scenario_index(graph: Json, findings: list[Json], scored: list[Json]) -> float:
+    """Índice del escenario: la misma fórmula, solo con los hallazgos abiertos que están en sus rutas."""
+    nodos = set(graph["onPath"])
+    aristas = {f for e in graph["edges"] if (e["from"] == INTERNET_ID or e["from"] in nodos) and e["to"] in nodos for f in e["findingIds"]}
+    dentro = {f["id"] for f in findings if is_active(f) and (f["assetId"] in nodos or f["id"] in aristas)}
+    return exposure_index_of([s["score"] for s in scored if s["id"] in dentro])
 
 
 # ───────────────────────── Entrada principal ─────────────────────────
@@ -346,7 +383,7 @@ def prioritize(inp: Json) -> Json:
     sla = SLA_POLICIES[sla_policy]
     graph = analyze_graph(inp)
     hops = hops_to_crown(graph["nodes"], graph["edges"])
-    on_path = {n for p in graph["paths"] for n in p["nodes"] if n != INTERNET_ID}
+    on_path = set(graph["onPath"])
     assets = {a["id"]: a for a in inp.get("assets", [])}
 
     def finding_hops(f: Json) -> int | None:

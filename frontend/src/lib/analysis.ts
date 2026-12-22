@@ -6,6 +6,7 @@ import { prioritize } from '../engine/engine';
 import type { Asset, EngineInput, EngineResult, Finding, ManualEdge } from '../engine/types';
 import { cambiosEntre, recomponer, TROZO, type Respuesta } from '../engine/tareas';
 import { simulate } from '../engine/simulate';
+import { escenarioActivo, redDe, resumirEscenario, type ResumenEscenario } from '../engine/escenarios';
 import MotorWorker from '../engine/tareas.worker?worker&inline';
 import { pedirApi } from './api';
 import { alBloquear, useStore } from '../store/store';
@@ -21,7 +22,7 @@ export const UMBRAL_WORKER = 1500;
 let worker: Worker | null = null;
 let sinWorker = false;
 let peticiones = 0;
-const esperando = new Map<number, { fin: (r: EngineResult | null) => void; trozos: unknown[][] }>();
+const esperando = new Map<number, { fin: (r: Salida | null) => void; trozos: unknown[][] }>();
 let enviado: { findings: Finding[] | null; assets: Asset[] | null; edges: ManualEdge[] | null } = { findings: null, assets: null, edges: null };
 let cola: Promise<void> = Promise.resolve();
 const pausa = () => new Promise<void>((r) => setTimeout(r, 0));
@@ -78,25 +79,34 @@ async function sincronizar(w: Worker, input: EngineInput): Promise<void> {
   if (worker === w) enviado = { findings: input.findings, assets: input.assets, edges };
 }
 
-/**
- * Calcula el motor en el Worker (con `fijados`, como si esos hallazgos estuvieran corregidos). `canal` agrupa los
- * cálculos que se sustituyen entre sí: si se pide otro del mismo canal antes de empezar, este devuelve null.
- */
-export function calcularEnSegundoPlano(input: EngineInput, canal = 'analisis', fijados: string[] = []): Promise<EngineResult | null> {
-  let resultado: Promise<EngineResult | null> = Promise.resolve(null);
+type Salida = EngineResult | ResumenEscenario;
+/** Pide un cálculo sobre la copia del Worker; sin Worker, lo hace aquí con `aqui`. */
+function pedir<T extends Salida>(input: EngineInput, canal: string, extra: { fijados: string[]; resumen?: string }, aqui: () => T): Promise<T | null> {
+  let resultado: Promise<T | null> = Promise.resolve(null);
   const anterior = cola;
   cola = (async () => {
     await anterior;
     const w = obtener();
-    if (!w) { resultado = Promise.resolve(simulate(input, fijados)); return; }
+    if (!w) { resultado = Promise.resolve(aqui()); return; }
     await sincronizar(w, input);
     if (worker !== w) return;   // bloqueado o caído mientras se enviaba
     const id = ++peticiones;
-    resultado = new Promise((ok) => esperando.set(id, { fin: ok, trozos: [] }));
-    w.postMessage({ id, tipo: 'calcular', canal, profile: input.profile ?? 'defecto', slaPolicy: input.slaPolicy ?? 'estandar', fijados });
-  })().catch(() => { resultado = Promise.resolve(simulate(input, fijados)); });
+    resultado = new Promise((ok) => esperando.set(id, { fin: ok as (r: Salida | null) => void, trozos: [] }));
+    w.postMessage({ id, tipo: 'calcular', canal, profile: input.profile ?? 'defecto', slaPolicy: input.slaPolicy ?? 'estandar', scenario: input.scenario ?? null, network: input.network ?? null, ...extra });
+  })().catch(() => { resultado = Promise.resolve(aqui()); });
   return cola.then(() => resultado);
 }
+
+/**
+ * Calcula el motor en el Worker (con `fijados`, como si esos hallazgos estuvieran corregidos). `canal` agrupa los
+ * cálculos que se sustituyen entre sí: si se pide otro del mismo canal antes de empezar, este devuelve null.
+ */
+export const calcularEnSegundoPlano = (input: EngineInput, canal = 'analisis', fijados: string[] = []): Promise<EngineResult | null> =>
+  pedir(input, canal, { fijados }, () => simulate(input, fijados));
+
+/** Resumen de un escenario (rutas, objetivos e índice) sin traer a la página el resultado entero. */
+export const resumirEnSegundoPlano = (input: EngineInput, id: string): Promise<ResumenEscenario | null> =>
+  pedir(input, `escenario:${id}`, { fijados: [], resumen: id }, () => resumirEscenario(id, input));
 
 /** El resultado anterior, sin hallazgos que ya no están en el proyecto (las vistas los buscan por id). */
 function sinHuerfanos(r: EngineResult, input: EngineInput): EngineResult {
@@ -119,10 +129,20 @@ export async function pingApi(url: string): Promise<{ ok: boolean; detail: strin
   }
 }
 
+/** Lo que necesita el motor del proyecto abierto, con el escenario activo. Misma referencia mientras nada de ello cambie. */
+export function useEntrada(): EngineInput {
+  const p = useStore((s) => s.project);
+  const escenario = escenarioActivo(p);
+  const red = useMemo(() => redDe(p.network, p.ranges), [p.network, p.ranges]);
+  return useMemo(
+    () => ({ assets: p.assets, findings: p.findings, edges: p.edges, profile: p.profile ?? 'defecto', slaPolicy: p.slaPolicy ?? 'estandar', scenario: escenario, network: red }),
+    [p.assets, p.findings, p.edges, p.profile, p.slaPolicy, escenario, red],
+  );
+}
+
 export function useAnalysis(): { result: EngineResult; status: EngineStatus } {
-  const project = useStore((s) => s.project);
   const { useApi, apiUrl } = useStore((s) => s.settings);
-  const input = useMemo(() => ({ assets: project.assets, findings: project.findings, edges: project.edges, profile: project.profile ?? 'defecto' as const, slaPolicy: project.slaPolicy ?? 'estandar' as const }), [project.assets, project.findings, project.edges, project.profile, project.slaPolicy]);
+  const input = useEntrada();
   const grande = input.findings.length > UMBRAL_WORKER;
   // Pequeño: al momento. Grande: en el Worker, conservando el último resultado mientras calcula.
   const inmediato = useMemo(() => (grande ? null : prioritize(input)), [grande, input]);

@@ -21,7 +21,7 @@ VIEWS = ["panel", "alcance", "priorizacion", "rutas", "mitre", "simulacion", "mo
 HELP_TABS = ["Ciclo CTEM", "Cálculo de riesgo", "Ingesta de datos", "Protección", "Atajos de teclado", "Glosario", "Acerca de"]
 
 
-# Red sintética para los estados de datos reales: 200 activos en cadena (grafo de más de 120 nodos) y 600 hallazgos
+# Red sintética para los estados de datos reales: 200 activos en cadena (grafo de más de 60 nodos) y 600 hallazgos
 # con 40 CVE repetidos en varios activos (agrupación).
 RED_GRANDE = {
     "format": "ctem-nexus", "version": 1, "name": "Red grande", "demo": False, "ranges": [], "edges": [],
@@ -107,11 +107,20 @@ def states(page, mobile):
     J(f"{S}.setView('mitre')")
     page.locator("[data-testid^=tecnica-]:visible").first.click(); yield "attack/ficha-tecnica"
     page.keyboard.press("Escape")
+    J(f"{S}.setView('rutas')")
+    page.get_by_role("radio", name="Puesto de usuario comprometido").check(); yield "rutas/escenario"
+    page.get_by_role("button", name="Añadir escenario").click(); yield "rutas/escenario-nuevo"
+    page.keyboard.press("Escape")
+    page.get_by_role("button", name="Elegir objetivos").click(); yield "rutas/objetivos"
+    page.keyboard.press("Escape")
+    J(f"{S}.setNetwork({{enabled: true, rules: []}})"); page.get_by_test_id("cortados-red").locator("summary").click(); yield "rutas/cortados-por-la-red"
+    J(f"{S}.setView('alcance')"); yield "alcance/reglas-activas"
+    J(f"{S}.loadDemo()")
     J(f"{S}.setView('simulacion')"); page.get_by_role("button", name="Simular el plan").click(); yield "simulacion/plan"
     J(f"{S}.setSimFixed([])")
     J(f"{S}.addSnapshot({{at:'2026-09-08',label:'Ciclo 1',profile:'defecto',exposureIndex:93,open:17,byBand:{{critica:6,alta:6,media:3,baja:2}},kev:8,attackPaths:8,accepted:0,overdue:4,mttrDays:11}})")
     J(f"{S}.setView('movilizacion')"); yield "movilizacion/con-ciclos"
-    # 1.3.0 · datos reales: Priorización agrupada por CVE con un grupo desplegado, grafo resumido (más de 120 nodos) y
+    # 1.3.0 · datos reales: Priorización agrupada por CVE con un grupo desplegado, grafo resumido (más de 60 nodos) y
     # resumen previo de un escaneo de más de 20.000 resultados. Después vuelve la demo para los estados siguientes.
     page.evaluate("p => window.__CTEM__.getState().replaceProject(p)", RED_GRANDE)
     J(f"{S}.setView('priorizacion')")
@@ -120,6 +129,12 @@ def states(page, mobile):
         agrupar.check()
     page.locator("[data-grupo] button[aria-expanded]").first.click(); yield "priorizacion/agrupada"
     J(f"{S}.setView('rutas')"); page.get_by_test_id("grafo-resumido").wait_for(); yield "rutas/grafo-resumido"
+    # 1.5.0: las otras vistas del grafo (el lienzo es una imagen con nombre: su contenido está en la tabla) y un nodo enfocado.
+    for m in ("Completo", "Agrupado", "Tabla"):
+        page.get_by_role("button", name=m, exact=True).click(); yield f"rutas/grafo-{m.lower()}"
+    page.get_by_test_id("grafo-tabla").get_by_role("searchbox").fill("nodo-003")
+    page.get_by_test_id("grafo-tabla").get_by_role("button", name="nodo-003").click()
+    page.get_by_role("button", name="Completo", exact=True).click(); page.get_by_role("button", name="A 1 salto").click(); yield "rutas/grafo-enfocado"
     J(f"{S}.setView('priorizacion')")
     page.get_by_role("button", name="Importar escáner").first.click()
     page.get_by_test_id("importador-escaner").locator('input[type="file"]').set_input_files(str(NESSUS_GRANDE))

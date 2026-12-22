@@ -1,10 +1,10 @@
 /* Grafo legible con redes grandes. Con 2.000 activos, el grafo completo eran 20.000 elementos SVG en columnas de miles
  * de nodos: ilegible y 300 ms de maquetación. Por encima de MAX_NODOS_GRAFO se dibujan solo los nodos de las rutas más
- * cortas (las de menos saltos hasta un activo crítico) que quepan, y siempre los de la ruta o el nodo seleccionados.
+ * cortas (las de menos saltos hasta un objetivo) que quepan, y siempre los de la ruta o el nodo seleccionados.
  * La lista de rutas sigue teniéndolas todas. Sin DOM: se prueba en Node. */
 import type { GraphAnalysis } from '../engine/types';
 
-export const MAX_NODOS_GRAFO = 120;
+export const MAX_NODOS_GRAFO = 60;
 
 export interface GrafoVisible { graph: GraphAnalysis; resumido: boolean; rutas: number }
 

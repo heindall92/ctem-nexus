@@ -2,6 +2,46 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado semántico. La hoja de ruta está en [ROADMAP.md](ROADMAP.md).
 
+## [1.5.0] - 2026-12-22
+
+Grafo exacto: hasta ahora el grafo solo partía de Internet, daba por objetivo cualquier activo de criticidad 5 y contaba
+como mucho 2.000 rutas de 8 saltos. Ahora responde a «¿y si ya están dentro?», y dice cuál es el menor número de
+correcciones que cierra el paso. El método y sus límites: [docs/SCORING.md](docs/SCORING.md#rutas-de-ataque-qué-es-exacto).
+
+### Añadido
+- **Brecha asumida**: escenarios que parten de un puesto, una cuenta robada, un proveedor, la VPN, la wifi o una persona
+  interna. Una tabla los compara (objetivos al alcance, rutas, ruta más probable, saltos e índice) y el elegido manda en
+  el grafo, el plan y el informe.
+- **Objetivos elegidos**: por activo o por función de negocio de KAIROS, sin depender de la criticidad 5. Cada uno dice
+  a cuántos saltos está, con qué probabilidad y cuál es su **paso obligado**.
+- **El mínimo para aislar los objetivos**, en «¿Y si…?»: el corte mínimo exacto, para todos o para uno, comparado con el
+  plan por pasos.
+- **Identidades como nodos**: usuarios, grupos, cuentas de servicio y plantillas de certificado. El importador admite
+  todos los ficheros de SharpHound a la vez, el grafo de BloodHound CE y **AzureHound** (Entra ID).
+- **Reglas entre segmentos**, en Alcance: con ellas activas, un movimiento solo cuenta si la red lo permite, y el grafo
+  dice cuáles ha descartado. Un Nmap del que se sabe desde dónde se lanzó las rellena.
+- **Ruta más probable**: las rutas se ordenan por el producto de las probabilidades de sus pasos.
+- **Vistas del grafo**: agrupado por segmento o dominio, vecindario a 1 o 2 saltos, minimapa, tabla con búsqueda y dibujo
+  en lienzo por encima de 300 nodos.
+- API: `/api/v1/validation/min-cut`, y `attack-paths` admite escenario y red.
+- Siete ficheros de ejemplo nuevos (SharpHound y AzureHound) y seis términos en el glosario.
+
+### Cambiado
+- El número de rutas ya no tiene tope ni profundidad máxima. Si los ciclos son demasiado grandes para recorrerlos, se
+  cuentan solo las más cortas y se avisa.
+- También es punto de estrangulamiento el paso obligado hacia el 40 % de los objetivos o más.
+- El texto del grafo ya no encoge hasta ser ilegible: si no cabe, el grafo se desplaza. En el móvil se nota mucho.
+- La tabla de validación ocupa todo el ancho: a 1440 px se cortaba el botón «No explotable».
+
+### Corregido
+- **BloodHound inventaba relaciones**: unía cada cuenta vulnerable con el controlador de dominio aunque los ficheros no
+  lo dijeran, y ponía un EPSS de 0,65. Ahora usa las relaciones reales y, si no las hay, avisa de que es un supuesto.
+- **Nmap inventaba un EPSS de 0,5** en cada CVE. Ahora queda vacío hasta que importas los datos de FIRST, así que la
+  puntuación de esos hallazgos puede bajar.
+- **La segunda importación de Nmap o BloodHound pisaba la primera** y reabría lo ya validado o mitigado, porque los
+  identificadores iban por orden. Ahora salen del contenido.
+- Un BloodHound sin ningún objeto válido decía que se había importado.
+
 ## [1.4.0] - 2026-12-22
 
 Proteger el mapa: un proyecto de CTEM-Nexus es, literalmente, la lista de por dónde entrar en una organización, y hasta

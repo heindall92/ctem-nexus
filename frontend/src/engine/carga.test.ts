@@ -181,7 +181,7 @@ describe('copia del proyecto en el Worker y respuestas en trozos', () => {
     c.aplicar({ id: 0, tipo: 'base', parte: 'inicio' });
     for (let i = 0; i < hallazgos.length; i += TROZO) c.aplicar({ id: 0, tipo: 'base', parte: 'trozo', findings: hallazgos.slice(i, i + TROZO) });
     c.aplicar({ id: 0, tipo: 'base', parte: 'fin', assets: activos, edges: [] });
-    const calc = (fijados: string[] = []) => c.calcular({ id: 1, tipo: 'calcular', canal: 'x', profile: 'defecto', slaPolicy: 'estandar', fijados });
+    const calc = (fijados: string[] = []) => c.calcular({ id: 1, tipo: 'calcular', canal: 'x', profile: 'defecto', slaPolicy: 'estandar', scenario: null, network: null, fijados });
     expect(calc()).toEqual(prioritize({ assets: activos, findings: hallazgos, edges: [], profile: 'defecto', slaPolicy: 'estandar' }));
     // Un cambio de estado: solo viaja ese hallazgo.
     const editados = hallazgos.map((f, i) => (i === 40 ? { ...f, status: 'mitigado' as const } : f));

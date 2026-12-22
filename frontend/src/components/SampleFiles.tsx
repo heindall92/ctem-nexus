@@ -3,6 +3,13 @@
 import { Download } from 'lucide-react';
 import nmap from '../../../shared/samples/nmap-ejemplo.xml?raw';
 import bloodhound from '../../../shared/samples/bloodhound-ejemplo.json?raw';
+import shusers from '../../../shared/samples/sharphound/users.json?raw';
+import shcomputers from '../../../shared/samples/sharphound/computers.json?raw';
+import shgroups from '../../../shared/samples/sharphound/groups.json?raw';
+import shdomains from '../../../shared/samples/sharphound/domains.json?raw';
+import shenterprisecas from '../../../shared/samples/sharphound/enterprisecas.json?raw';
+import shcerttemplates from '../../../shared/samples/sharphound/certtemplates.json?raw';
+import azurehound from '../../../shared/samples/azurehound-ejemplo.json?raw';
 import nessus from '../../../shared/samples/nessus-ejemplo.nessus?raw';
 import openvas from '../../../shared/samples/openvas-ejemplo.xml?raw';
 import nuclei from '../../../shared/samples/nuclei-ejemplo.jsonl?raw';
@@ -28,6 +35,13 @@ import { download } from '../lib/download';
 export const SAMPLES: Array<{ file: string; tool: string; where: [string, string]; text: string; mime: string }> = [
   { file: 'nmap-ejemplo.xml', tool: 'Nmap', where: ['Alcance → Importar Nmap XML', 'Scope → Import Nmap XML'], text: nmap, mime: 'text/xml' },
   { file: 'bloodhound-ejemplo.json', tool: 'BloodHound', where: ['Priorización → Importar BloodHound', 'Prioritization → Import BloodHound'], text: bloodhound, mime: 'application/json' },
+  { file: 'users.json', tool: 'SharpHound · users', where: ['Rutas de ataque → Importar BloodHound', 'Attack paths → Import BloodHound'], text: shusers, mime: 'application/json' },
+  { file: 'computers.json', tool: 'SharpHound · computers', where: ['Rutas de ataque → Importar BloodHound', 'Attack paths → Import BloodHound'], text: shcomputers, mime: 'application/json' },
+  { file: 'groups.json', tool: 'SharpHound · groups', where: ['Rutas de ataque → Importar BloodHound', 'Attack paths → Import BloodHound'], text: shgroups, mime: 'application/json' },
+  { file: 'domains.json', tool: 'SharpHound · domains', where: ['Rutas de ataque → Importar BloodHound', 'Attack paths → Import BloodHound'], text: shdomains, mime: 'application/json' },
+  { file: 'enterprisecas.json', tool: 'SharpHound · enterprisecas', where: ['Rutas de ataque → Importar BloodHound', 'Attack paths → Import BloodHound'], text: shenterprisecas, mime: 'application/json' },
+  { file: 'certtemplates.json', tool: 'SharpHound · certtemplates', where: ['Rutas de ataque → Importar BloodHound', 'Attack paths → Import BloodHound'], text: shcerttemplates, mime: 'application/json' },
+  { file: 'azurehound-ejemplo.json', tool: 'AzureHound', where: ['Rutas de ataque → Importar BloodHound', 'Attack paths → Import BloodHound'], text: azurehound, mime: 'application/json' },
   { file: 'nessus-ejemplo.nessus', tool: 'Nessus', where: ['Priorización → Importar escáner', 'Prioritization → Import scanner'], text: nessus, mime: 'text/xml' },
   { file: 'openvas-ejemplo.xml', tool: 'OpenVAS', where: ['Priorización → Importar escáner', 'Prioritization → Import scanner'], text: openvas, mime: 'text/xml' },
   { file: 'nuclei-ejemplo.jsonl', tool: 'Nuclei', where: ['Priorización → Importar escáner', 'Prioritization → Import scanner'], text: nuclei, mime: 'application/x-ndjson' },

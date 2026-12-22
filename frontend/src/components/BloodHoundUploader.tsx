@@ -1,7 +1,8 @@
-import { AlertCircle, CheckCircle2, ChevronRight, Crown, FileCode, Server, ShieldAlert, Upload, Users } from 'lucide-react';
-import { useState } from 'react';
-import { parseBloodHoundJson, type BloodHoundParseResult } from '../engine/bloodhound';
-import { readFile } from '../lib/download';
+import { AlertCircle, CheckCircle2, ChevronRight, Crown, FileCode, Server, ShieldAlert, Upload, Users, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import type { BloodHoundParseResult } from '../engine/bloodhound';
+import { isCrown } from '../engine/engine';
+import { esCancelacion, leerDirectorioEnSegundoPlano } from '../lib/segundo-plano';
 import { assetTypeLabel, plural } from '../lib/format';
 import { useL } from '../i18n';
 import { pedirApi } from '../lib/api';
@@ -18,79 +19,55 @@ export function BloodHoundUploader({ onDone }: Props) {
   const importScanData = useStore((s) => s.importNmapResult);
   const notify = useStore((s) => s.notify);
 
-  const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<BloodHoundParseResult | null>(null);
   const [engineUsed, setEngineUsed] = useState<'api' | 'local'>('local');
+  const cancelar = useRef<AbortController | null>(null);
+  useEffect(() => () => cancelar.current?.abort(), []);
 
-  const handleFile = (f: File) => {
-    setFile(f);
+  // Se van sumando: SharpHound deja un fichero por tipo de objeto y se refieren unos a otros.
+  const anadir = (fs: File[]) => {
+    setFiles((ya) => [...ya.filter((x) => !fs.some((f) => f.name === x.name)), ...fs]);
     setError(null);
     setResult(null);
   };
 
   const handleProcess = async () => {
-    if (!file) return;
+    if (!files.length) return;
     setLoading(true);
     setError(null);
-
+    const ctrl = new AbortController();
+    cancelar.current = ctrl;
     try {
-      // 1. Si la API de FastAPI está activada en ajustes
       if (settings.useApi) {
         try {
           const formData = new FormData();
-          formData.append('file', file);
-          const res = await pedirApi(settings.apiUrl, '/api/v1/discovery/bloodhound/upload', {
-            method: 'POST',
-            body: formData,
-          });
+          for (const f of files) formData.append('file', f);
+          const res = await pedirApi(settings.apiUrl, '/api/v1/discovery/bloodhound/upload', { method: 'POST', body: formData, signal: ctrl.signal });
           if (res.ok) {
-            const data = await res.json();
-            setResult({
-              assets: data.assets ?? [],
-              findings: data.findings ?? [],
-              edges: data.edges ?? [],
-              summary: {
-                totalComputers: data.assets.filter((a: any) => a.type !== 'identidad').length,
-                totalUsers: data.assets.filter((a: any) => a.type === 'identidad').length,
-                domainControllers: data.assets.filter((a: any) => a.criticality === 5).length,
-                kerberoastable: data.findings.filter((f: any) => f.remediation === 'kerberoast').length,
-                asrepRoastable: data.findings.filter((f: any) => f.title.includes('AS-REP')).length,
-                unconstrainedDelegation: data.findings.filter((f: any) => f.remediation === 'unconstrained_delegation').length,
-                edgesCreated: data.edges?.length || 0,
-              },
-            });
-            setEngineUsed('api');
-            setLoading(false);
-            return;
+            const { assets, findings, edges, scenarios, summary } = (await res.json()) as BloodHoundParseResult;
+            // Una API anterior a la 1.5.0 no lee las relaciones: se usa el motor local.
+            if (summary?.assumed !== undefined) { setResult({ assets, findings, edges, scenarios, summary }); setEngineUsed('api'); return; }
           }
-        } catch {
-          // Fallback silencioso al motor local en caso de desconexión
-        }
+        } catch (e) { if (esCancelacion(e)) throw e; /* sin API, sigue el motor local */ }
       }
-
-      // 2. Motor local en TypeScript (navegador sin servidor)
-      const jsonText = await readFile(file);
-      const parsed = parseBloodHoundJson(jsonText);
-      setResult(parsed);
+      setResult(await leerDirectorioEnSegundoPlano(files, { signal: ctrl.signal }));
       setEngineUsed('local');
     } catch (err) {
-      setError(err instanceof Error ? err.message : L('Error al procesar el archivo JSON de BloodHound.', 'Error processing the BloodHound JSON file.'));
+      if (!esCancelacion(err)) setError(err instanceof Error ? err.message : L('Error al procesar los ficheros de BloodHound.', 'Error processing the BloodHound files.'));
     } finally {
-      setLoading(false);
+      if (!ctrl.signal.aborted) setLoading(false);
     }
   };
 
   const handleApply = () => {
     if (!result) return;
-    importScanData({
-      assets: result.assets,
-      findings: result.findings,
-      edges: result.edges,
-    });
+    importScanData({ assets: result.assets, findings: result.findings, edges: result.edges, scenarios: result.scenarios });
     notify(
-      L(`Ingestados ${plural(result.assets.length, 'objeto AD', 'objetos AD')}, ${plural(result.findings.length, 'hallazgo', 'hallazgos')} y ${plural(result.edges.length, 'arista de ataque', 'aristas de ataque')}.`, `Imported ${plural(result.assets.length, 'AD object', 'AD objects')}, ${plural(result.findings.length, 'finding', 'findings')} and ${plural(result.edges.length, 'attack edge', 'attack edges')}.`),
+      L(`Incorporados ${plural(result.assets.length, 'objeto', 'objetos')}, ${plural(result.findings.length, 'hallazgo', 'hallazgos')} y ${plural(result.edges.length, 'relación', 'relaciones')}.${result.scenarios.length ? ' Hay un escenario nuevo en Rutas de ataque: «Usuario del dominio comprometido».' : ''}`,
+        `Added ${plural(result.assets.length, 'object', 'objects')}, ${plural(result.findings.length, 'finding', 'findings')} and ${plural(result.edges.length, 'relationship', 'relationships')}.${result.scenarios.length ? ' There is a new scenario in Attack paths: “Usuario del dominio comprometido”.' : ''}`),
       'ok',
     );
     if (onDone) onDone();
@@ -106,31 +83,31 @@ export function BloodHoundUploader({ onDone }: Props) {
           </div>
           <div>
             <h3 className="text-sm font-semibold text-ink">
-              {L('Topología y rutas de Active Directory · BloodHound / SharpHound', 'Active Directory topology and paths · BloodHound / SharpHound')}
+              {L('Active Directory y Entra ID · SharpHound, BloodHound CE y AzureHound', 'Active Directory and Entra ID · SharpHound, BloodHound CE and AzureHound')}
             </h3>
-            <p className="mt-1 text-xs text-ink-3 leading-relaxed">
-              {L('Carga un archivo de exportación JSON de BloodHound (ejemplo:', 'Load a BloodHound JSON export file (example:')}{' '}
-              <code className="rounded bg-surface-3 px-1.5 py-0.5 font-mono text-ink">
-                *_computers.json
-              </code>{' '}
-              {L('o', 'or')}{' '}
-              <code className="rounded bg-surface-3 px-1.5 py-0.5 font-mono text-ink">
-                *_users.json
-              </code>
-              ). {L('CTEM-Nexus mapeará controladores de dominio, activos críticos, cuentas expuestas a Kerberoasting y caminos de escalada hacia Domain Admins.', 'CTEM-Nexus maps domain controllers, critical assets, Kerberoastable accounts and escalation paths to Domain Admins.')}
+            <p className="mt-1 text-xs leading-relaxed text-ink-3">
+              {L('Descomprime el ZIP de SharpHound y suelta aquí todos sus JSON a la vez: usuarios, grupos, equipos, dominios y plantillas de certificado se refieren unos a otros. Usuarios, grupos, cuentas de servicio y plantillas pasan a ser nodos del grafo.', 'Unzip the SharpHound file and drop all its JSON files here at once: users, groups, computers, domains and certificate templates refer to each other. Users, groups, service accounts and templates become graph nodes.')}
             </p>
           </div>
         </div>
 
         <div className="mt-4">
           <ZonaSoltar
-            icono={<FileCode />} accept=".json,application/json" ocupado={loading} onFichero={handleFile}
-            titulo={file ? `${file.name} (${(file.size / 1024).toFixed(1)} KB)` : L('Arrastra aquí tu archivo JSON de BloodHound o haz clic para seleccionarlo', 'Drop your BloodHound JSON file here or click to choose it')}
-            detalle={L('Soporta exportaciones JSON de SharpHound / BloodHound CE', 'Supports SharpHound / BloodHound CE JSON exports')}
-            boton={file ? L('Cambiar archivo', 'Change file') : L('Explorar archivos', 'Browse files')}
-            etiqueta={L('Exportación JSON de BloodHound', 'BloodHound JSON export')}
+            icono={<FileCode />} accept=".json,application/json" ocupado={loading} onFichero={(f) => anadir([f])} onFicheros={anadir}
+            titulo={files.length ? L(plural(files.length, 'fichero listo', 'ficheros listos'), plural(files.length, 'file ready', 'files ready')) : L('Arrastra aquí los JSON de la recogida o haz clic para elegirlos', 'Drop the collection’s JSON files here or click to choose them')}
+            detalle={L('SharpHound, AzureHound o el grafo exportado desde BloodHound CE', 'SharpHound, AzureHound or the graph exported from BloodHound CE')}
+            boton={files.length ? L('Añadir más', 'Add more') : L('Explorar archivos', 'Browse files')}
+            etiqueta={L('Ficheros JSON de BloodHound o AzureHound', 'BloodHound or AzureHound JSON files')}
           />
         </div>
+        {files.length > 0 && (
+          <ul className="mt-3 flex flex-wrap gap-1.5" aria-label={L('Ficheros elegidos', 'Chosen files')}>
+            {files.map((f) => (
+              <li key={f.name} className="chip max-w-full gap-1.5"><span className="truncate">{f.name}</span><span className="num text-ink-3">{(f.size / 1024).toFixed(1)} KB</span>
+                <button type="button" disabled={loading} aria-label={L(`Quitar ${f.name}`, `Remove ${f.name}`)} className="-m-1 p-1" onClick={() => { setFiles((x) => x.filter((y) => y !== f)); setResult(null); }}><X /></button></li>
+            ))}
+          </ul>
+        )}
 
         {/* Botón de análisis */}
         <div className="mt-4 flex justify-end">
@@ -138,7 +115,7 @@ export function BloodHoundUploader({ onDone }: Props) {
             type="button"
             className="btn btn-primary rounded-full px-5"
             onClick={handleProcess}
-            disabled={!file || loading}
+            disabled={!files.length || loading}
           >
             <Upload className="size-4" />
             {loading ? L('Analizando BloodHound…', 'Analyzing BloodHound…') : L('Analizar BloodHound', 'Analyze BloodHound')}
@@ -168,7 +145,7 @@ export function BloodHoundUploader({ onDone }: Props) {
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="rounded-full bg-surface-3 px-2.5 py-1 text-ink font-mono">
-                {result.summary.domainControllers} DCs
+                {plural(result.summary.domainControllers, 'DC', 'DCs')}
               </span>
               <span className="rounded-full bg-surface-3 px-2.5 py-1 text-ink font-mono">
                 {L(plural(result.summary.totalComputers, 'equipo', 'equipos'), plural(result.summary.totalComputers, 'computer', 'computers'))}
@@ -177,10 +154,20 @@ export function BloodHoundUploader({ onDone }: Props) {
                 {L(plural(result.summary.totalUsers, 'usuario', 'usuarios'), plural(result.summary.totalUsers, 'user', 'users'))}
               </span>
               <span className="rounded-full bg-surface-3 px-2.5 py-1 text-ink font-mono">
-                {L(plural(result.summary.edgesCreated, 'arista', 'aristas'), plural(result.summary.edgesCreated, 'edge', 'edges'))}
+                {L(plural(result.summary.totalGroups, 'grupo o rol', 'grupos o roles'), plural(result.summary.totalGroups, 'group or role', 'groups or roles'))}
+              </span>
+              <span className="rounded-full bg-surface-3 px-2.5 py-1 text-ink font-mono">
+                {L(plural(result.summary.edgesCreated, 'movimiento', 'movimientos'), plural(result.summary.edgesCreated, 'move', 'moves'))}
               </span>
             </div>
           </div>
+
+          {(result.summary.assumed || result.summary.omitted > 0) && (
+            <div className="flex flex-col gap-1.5 rounded-xl bg-surface p-3 text-xs text-ink-2 shadow-[inset_0_0_0_1px_var(--color-hairline)]">
+              {result.summary.assumed && <p>{L('Estos ficheros no traen relaciones (miembros, permisos, sesiones), así que el paso de cada cuenta al controlador de dominio es un supuesto. Añade el resto de la recogida para ver los caminos reales.', 'These files have no relationships (members, permissions, sessions), so the step from each account to the domain controller is an assumption. Add the rest of the collection to see the real paths.')}</p>}
+              {result.summary.omitted > 0 && <p>{L(`Se dejan fuera ${plural(result.summary.omitted, 'objeto que no lleva', 'objetos que no llevan')} a ningún objetivo o que ${result.summary.omitted === 1 ? 'queda' : 'quedan'} más lejos.`, `${plural(result.summary.omitted, 'object is', 'objects are')} left out: they lead to no target or are further away.`)}</p>}
+            </div>
+          )}
 
           {/* Vectores AD detectados */}
           <div className="grid grid-cols-3 gap-2.5 text-center text-xs">
@@ -206,13 +193,13 @@ export function BloodHoundUploader({ onDone }: Props) {
 
           <div className="space-y-2">
             <h4 className="text-xs font-semibold uppercase tracking-wider text-ink-3">
-              {L('Objetos AD identificados', 'Identified AD objects')} ({result.assets.length})
+              {L('Objetos que se incorporan', 'Objects to add')} ({result.assets.length})
             </h4>
             <div tabIndex={0} className="max-h-52 divide-y divide-hairline overflow-y-auto rounded-xl border border-hairline bg-surface">
               {result.assets.slice(0, 6).map((a) => (
                 <div key={a.id} className="flex items-center justify-between px-3.5 py-2.5 text-xs">
                   <div className="flex items-center gap-2.5">
-                    {a.criticality === 5 ? (
+                    {isCrown(a) ? (
                       <span title={L('Controlador de dominio / activo crítico', 'Domain controller / critical asset')}>
                         <Crown className="size-3.5 text-accent" />
                       </span>
@@ -235,7 +222,7 @@ export function BloodHoundUploader({ onDone }: Props) {
               ))}
               {result.assets.length > 6 && (
                 <div className="px-3 py-2 text-center text-xs text-ink-3">
-                  {L(`… y ${result.assets.length - 6} objetos AD adicionales listos para incorporar.`, `… and ${result.assets.length - 6} more AD objects ready to add.`)}
+                  {L(`… y ${result.assets.length - 6} objetos más listos para incorporar.`, `… and ${result.assets.length - 6} more objects ready to add.`)}
                 </div>
               )}
             </div>
@@ -266,7 +253,7 @@ export function BloodHoundUploader({ onDone }: Props) {
               className="btn btn-primary rounded-full px-5"
               onClick={handleApply}
             >
-              {L('Mapear topología de AD en CTEM-Nexus', 'Map AD topology into CTEM-Nexus')}
+              {L('Incorporar al grafo de ataque', 'Add to the attack graph')}
               <ChevronRight className="size-4" />
             </button>
           </div>

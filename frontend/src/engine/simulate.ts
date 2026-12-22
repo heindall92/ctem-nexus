@@ -2,6 +2,7 @@
  * No toca el proyecto: recalcula el motor con esos hallazgos como mitigados. El plan de corrección es voraz sobre el
  * grafo: en cada paso elige lo que más rutas rompe; si una arista depende de varios hallazgos, los propone juntos. */
 import { isActive, prioritize } from './engine';
+import { indexar, minCut, rutasMasProbables, type MinCut } from './grafo';
 import { edgesCutBy } from './impact';
 import type { EngineInput, EngineResult, Finding } from './types';
 
@@ -27,6 +28,8 @@ export interface FixPlan {
   totalPaths: number;
   /** Rutas que no se cortan corrigiendo hallazgos (dependen de aristas manuales). */
   unbreakable: number;
+  /** El plan trabaja con las rutas listadas (las más probables) porque hay más de las que caben. */
+  partial: boolean;
 }
 
 /**
@@ -119,8 +122,40 @@ export function fixPlan(result: EngineResult, findings: Finding[], limit = 10): 
     elegidos.add(s.id);
     steps.push({ ids: [s.id], newlyBroken: 0, cumulativeBroken: broken, score: s.score });
   }
-  return { steps, totalPaths: g.paths.length, unbreakable: g.paths.length - allCut };
+  return { steps, totalPaths: g.paths.length, unbreakable: g.paths.length - allCut, partial: g.truncated };
 }
 
 /** Aristas que desaparecen con estos hallazgos corregidos (para resaltarlas en el grafo). */
 export const cutEdges = (result: EngineResult, fixed: Iterable<string>) => edgesCutBy(result.graph, fixed);
+
+/* ───────────── Plan óptimo ───────────── */
+
+export interface OptimalPlan extends MinCut {
+  /** Correcciones que necesita el plan voraz para aislar los mismos objetivos (null si no lo consigue en 20 vueltas). */
+  greedy: number | null;
+}
+
+/** El menor conjunto de hallazgos que deja sin ruta a los objetivos (todos, o los que se pidan), y cuántos pide el voraz. */
+export function optimalPlan(result: EngineResult, findings: Finding[], targets?: string[], comparar = true): OptimalPlan {
+  const g = result.graph;
+  const score = new Map(result.scored.map((s) => [s.id, s.score]));
+  const fixable = new Set(findings.filter(isActive).map((f) => f.id));
+  const cut = minCut(g.edges, targets ?? g.targets.map((t) => t.id), fixable, score);
+  if (!cut.ids.length || !comparar) return { ...cut, greedy: comparar ? 0 : null };
+  // El voraz, sobre los mismos objetivos. Si la lista de rutas está recortada, se repite con las que queden.
+  const metas = new Set(cut.isolated);
+  const nodes = g.nodes.map((n) => ({ ...n, crown: metas.has(n.id) }));
+  const puestos: string[] = [];
+  const enGrafo = new Set(g.edges.flatMap((e) => e.findingIds));
+  const candidatos = findings.filter((f) => enGrafo.has(f.id));
+  for (let vuelta = 0; vuelta < 20; vuelta++) {
+    const quitadas = edgesCutBy(g, puestos);
+    const edges = g.edges.filter((e) => !quitadas.has(e.id));
+    const paths = rutasMasProbables(indexar(nodes, edges)).paths;
+    if (!paths.length) return { ...cut, greedy: puestos.length };
+    const pasos = fixPlan({ ...result, graph: { ...g, edges, paths } }, candidatos, Infinity).steps.filter((s) => s.newlyBroken);
+    if (!pasos.length) break;
+    for (const id of pasos.flatMap((s) => s.ids)) if (!puestos.includes(id)) puestos.push(id);
+  }
+  return { ...cut, greedy: null };
+}

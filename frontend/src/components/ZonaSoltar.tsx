@@ -56,9 +56,11 @@ export interface ZonaSoltarProps {
   ocupado?: boolean;
   compacta?: boolean;
   onFichero: (f: File) => void;
+  /** Si se da, la zona admite varios ficheros a la vez y los entrega juntos. */
+  onFicheros?: (fs: File[]) => void;
 }
 
-export function ZonaSoltar({ icono, titulo, detalle, boton, etiqueta, accept, ocupado = false, compacta = false, onFichero }: ZonaSoltarProps) {
+export function ZonaSoltar({ icono, titulo, detalle, boton, etiqueta, accept, ocupado = false, compacta = false, onFichero, onFicheros }: ZonaSoltarProps) {
   const L = useL();
   const quieto = useReducedMotion() ?? false;
   const [fase, setFase] = useState<Fase>('reposo');
@@ -96,6 +98,8 @@ export function ZonaSoltar({ icono, titulo, detalle, boton, etiqueta, accept, oc
   const soltar = () => { dentro.current = 0; mx.set(0); my.set(0); };
   const traeFicheros = (e: DragEvent) => !ocupado && e.dataTransfer.types.includes('Files');
 
+  const entregar = (fs: File[]) => { if (onFicheros) onFicheros(fs); else onFichero(fs[0]); };
+
   const hoyo = fase !== 'reposo';
   const abajo = Math.max(caja.w, 200) / 2, arriba = Math.max(caja.h, 100) / 2;
   return (
@@ -106,12 +110,12 @@ export function ZonaSoltar({ icono, titulo, detalle, boton, etiqueta, accept, oc
       onDragLeave={() => { if (fase !== 'encima') return; if (--dentro.current <= 0) { soltar(); setFase('reposo'); } }}
       onDrop={(e) => {
         e.preventDefault();
-        const f = e.dataTransfer.files?.[0];
+        const fs = [...(e.dataTransfer.files ?? [])];
         soltar();
-        if (!f || ocupado) { setFase('reposo'); return; }
+        if (!fs.length || ocupado) { setFase('reposo'); return; }
         setFase('cierra');
         reloj.current = setTimeout(() => setFase('reposo'), CIERRE_MS);
-        onFichero(f);
+        entregar(fs);
       }}
     >
       <span aria-hidden="true" className="pdz__capa">
@@ -135,7 +139,7 @@ export function ZonaSoltar({ icono, titulo, detalle, boton, etiqueta, accept, oc
         </div>
         <label className={`btn btn-sm cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent ${ocupado ? 'opacity-50' : ''}`}>
           {boton}
-          <input type="file" accept={accept} disabled={ocupado} className="sr-only" aria-label={etiqueta} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onFichero(f); }} />
+          <input type="file" accept={accept} multiple={!!onFicheros} disabled={ocupado} className="sr-only" aria-label={etiqueta} onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) entregar(fs); }} />
         </label>
       </div>
       <AnimatePresence>
@@ -144,11 +148,11 @@ export function ZonaSoltar({ icono, titulo, detalle, boton, etiqueta, accept, oc
             className="pdz__suelta" aria-hidden="true"
             initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: fase === 'cierra' ? 0.4 : 1, scale: fase === 'cierra' ? 0.85 : 1 }} exit={{ opacity: 0, transition: { duration: 0.12 } }} transition={SPRING}
           >
-            <CircleArrowDown className="size-5" />{L('Suelta el fichero', 'Drop the file')}
+            <CircleArrowDown className="size-5" />{(onFicheros ? L('Suelta los ficheros', 'Drop the files') : L('Suelta el fichero', 'Drop the file'))}
           </motion.p>
         )}
       </AnimatePresence>
-      <p className="sr-only" aria-live="polite">{fase === 'encima' ? L('Suelta el fichero', 'Drop the file') : ''}</p>
+      <p className="sr-only" aria-live="polite">{fase === 'encima' ? (onFicheros ? L('Suelta los ficheros', 'Drop the files') : L('Suelta el fichero', 'Drop the file')) : ''}</p>
     </div>
   );
 }

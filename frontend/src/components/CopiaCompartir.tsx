@@ -2,6 +2,7 @@
 import { ArrowRight, Copy, FileJson, FileText, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { prioritize } from '../engine/engine';
+import { entradaDe } from '../engine/escenarios';
 import { reportMarkdown } from '../engine/io';
 import { restaurar, seudonimizar, type Copia } from '../engine/seudonimos';
 import { useL } from '../i18n';
@@ -32,7 +33,7 @@ function Contenido() {
   const [ocupado, setOcupado] = useState(false);
   const [respuesta, setRespuesta] = useState('');
   // Exportar apunta el fichero en el proyecto: la copia solo se rehace si cambian los datos, no por eso.
-  const datos = useMemo(() => project, [project.assets, project.findings, project.edges, project.ranges, project.name]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const datos = useMemo(() => project, [project.assets, project.findings, project.edges, project.ranges, project.scenarios, project.activeScenario, project.network, project.name]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     let vigente = true;
     setCopia(null);
@@ -49,7 +50,7 @@ function Contenido() {
     const p = copia.project;
     if (que === 'json') await exportarCopia(p);
     else {
-      const entrada = { assets: p.assets, findings: p.findings, edges: p.edges, profile: p.profile, slaPolicy: p.slaPolicy };
+      const entrada = entradaDe(p);
       const r = p.findings.length > UMBRAL_WORKER ? await calcularEnSegundoPlano(entrada, 'copia') : prioritize(entrada);
       if (r) exportar(`informe-seudonimizado-${stamp()}.md`, reportMarkdown(p, p.findings, p.assets, r, new Date(), '', lang), 'text/markdown;charset=utf-8');
     }

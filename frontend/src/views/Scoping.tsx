@@ -3,6 +3,8 @@ import { useCallback, useRef, useState } from 'react';
 import { useVentana } from '../lib/ventana';
 import { BloodHoundUploader } from '../components/BloodHoundUploader';
 import { NmapUploader } from '../components/NmapUploader';
+import { isCrown } from '../engine/engine';
+import { ReglasRed } from '../components/ReglasRed';
 import { isIpOrCidr } from '../engine/io';
 import type { Asset, AssetType, NetworkRange } from '../engine/types';
 import { Drawer, Modal, TopBar } from '../components/Shell';
@@ -25,7 +27,7 @@ export function Scoping() {
   const outside = (a: Asset) => a.ip && inScope.length > 0 && inScope.every((r) => ipv4InCidr(a.ip, r.cidr) === false);
   const findingsPer = new Map<string, number>();
   for (const f of project.findings) if (f.status === 'abierto' || f.status === 'validado') findingsPer.set(f.assetId, (findingsPer.get(f.assetId) ?? 0) + 1);
-  const crown = project.assets.filter((a) => a.criticality === 5).length;
+  const crown = project.assets.filter(isCrown).length;
   // Miles de activos: solo se pintan las filas visibles (la página hace scroll en #contenido).
   const tbodyRef = useRef<HTMLTableSectionElement>(null);
   const contenido = useCallback(() => document.getElementById('contenido'), []);
@@ -68,7 +70,7 @@ export function Scoping() {
                     <tr key={a.id} aria-rowindex={v.activa ? v.inicio + i + 2 : undefined}>
                       <td>
                         <div className="flex items-center gap-2 font-medium">
-                          {a.criticality === 5 && <Crown className="size-3.5 text-accent" aria-label={c.crownJewel} />}
+                          {isCrown(a) && <Crown className="size-3.5 text-accent" aria-label={c.crownJewel} />}
                           {a.name}
                         </div>
                         <div className="num text-xs text-ink-3">{a.id}</div>
@@ -98,6 +100,7 @@ export function Scoping() {
           )}
         </section>
         <Ranges />
+        <ReglasRed />
       </div>
       <Drawer open={!!editing} onClose={() => setEditing(null)} title={<h2 className="title-md">{editing === 'nuevo' ? L('Nuevo activo', 'New asset') : L('Editar activo', 'Edit asset')}</h2>}>
         {editing && <AssetForm initial={editing === 'nuevo' ? null : editing} onDone={() => setEditing(null)} />}
@@ -115,7 +118,7 @@ export function Scoping() {
         open={showBloodhound}
         onClose={() => setShowBloodhound(false)}
         title={L('Ingesta de Active Directory con BloodHound', 'Active Directory intake with BloodHound')}
-        subtitle={L('Mapeo de Controladores de Dominio, activos críticos y vectores de escalada', 'Mapping of domain controllers, critical assets and escalation vectors')}
+        subtitle={L('Usuarios, grupos y equipos del directorio, y lo que cada uno puede hacer sobre los demás', 'Directory users, groups and computers, and what each can do to the others')}
         maxWidth={740}
       >
         <BloodHoundUploader onDone={() => setShowBloodhound(false)} />
@@ -162,7 +165,7 @@ function Ranges() {
             <span className="num w-44 text-ink">{r.cidr}</span>
             <span className={`flex-1 truncate ${r.inScope ? 'text-ink-2' : 'text-ink-3 line-through decoration-ink-4'}`}>{r.label}</span>
             <span className="text-xs text-ink-3">{r.inScope ? c.inScope : c.excluded}</span>
-            <Toggle checked={r.inScope} onChange={(v) => upsert({ ...r, inScope: v })} label={`${r.cidr} en alcance`} />
+            <Toggle checked={r.inScope} onChange={(v) => upsert({ ...r, inScope: v })} label={L(`${r.cidr} en alcance`, `${r.cidr} in scope`)} />
             <button type="button" className="btn btn-ghost btn-sm btn-icon btn-danger" aria-label={L(`Eliminar ${r.cidr}`, `Delete ${r.cidr}`)} onClick={() => del(r.id)}><Trash2 /></button>
           </li>
         ))}
@@ -201,12 +204,16 @@ function AssetForm({ initial, onDone }: { initial: Asset | null; onDone: () => v
         <Field label="IP / CIDR" error={ipErr}><input className="field num" value={a.ip} aria-invalid={!!ipErr} onChange={(e) => set('ip', e.target.value.trim())} placeholder="10.10.10.5" /></Field>
       </div>
       <Field label={c.thOwner}><input className="field" value={a.owner} onChange={(e) => set('owner', e.target.value)} placeholder={L('Equipo o persona', 'Team or person')} /></Field>
-      <Field label={L(`Criticidad de negocio: ${a.criticality}/5`, `Business criticality: ${a.criticality}/5`)} hint={L('5 = activo crítico: su compromiso pararía el negocio o expondría sus datos más sensibles. Es el destino de las rutas de ataque.', '5 = critical asset: its compromise would stop the business or expose its most sensitive data. It is the target of attack paths.')}>
+      <Field label={L(`Criticidad de negocio: ${a.criticality}/5`, `Business criticality: ${a.criticality}/5`)} hint={L('5 = activo crítico: su compromiso pararía el negocio o expondría sus datos más sensibles.', '5 = critical asset: its compromise would stop the business or expose its most sensitive data.')}>
         <input type="range" min={1} max={5} step={1} value={a.criticality} onChange={(e) => set('criticality', Number(e.target.value) as Asset['criticality'])} className="accent-[var(--color-accent)]" />
       </Field>
       <div className="flex items-center justify-between rounded-xl px-3 py-2.5 shadow-[inset_0_0_0_1px_var(--color-hairline)]">
         <div><div className="text-[0.8125rem] font-medium">{L('Expuesto a Internet', 'Exposed to the Internet')}</div><div className="text-xs text-ink-3">{L('Punto de entrada de las rutas de ataque', 'Entry point for attack paths')}</div></div>
         <Toggle checked={a.internetExposed} onChange={(v) => set('internetExposed', v)} label={L('Expuesto a Internet', 'Exposed to the Internet')} />
+      </div>
+      <div className="flex items-center justify-between rounded-xl px-3 py-2.5 shadow-[inset_0_0_0_1px_var(--color-hairline)]">
+        <div><div className="text-[0.8125rem] font-medium">{L('Objetivo del atacante', 'Attacker target')}</div><div className="text-xs text-ink-3">{a.crown == null ? L('Lo decide la criticidad: 5 es objetivo', 'Decided by criticality: 5 is a target') : L('Elegido a mano', 'Chosen by hand')}</div></div>
+        <Toggle checked={isCrown(a)} onChange={(v) => set('crown', v === (a.criticality === 5) ? undefined : v)} label={L('Objetivo del atacante', 'Attacker target')} />
       </div>
       <Field label={c.thTags} hint={L('Separadas por comas', 'Comma separated')}><input className="field" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="dmz, tier0" /></Field>
       <div className="flex justify-end gap-2 pt-1">

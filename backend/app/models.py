@@ -6,7 +6,7 @@ from typing import Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
-AssetType = Literal["servidor", "estacion", "aplicacion_web", "base_datos", "controlador_dominio", "pki", "perimetro", "nube", "identidad"]
+AssetType = Literal["servidor", "estacion", "aplicacion_web", "base_datos", "controlador_dominio", "pki", "perimetro", "nube", "identidad", "grupo", "cuenta_servicio", "plantilla"]
 FindingKind = Literal["cve", "configuracion", "identidad"]
 FindingStatus = Literal["abierto", "validado", "no_explotable", "mitigado", "aceptado"]
 ProfileId = Literal["defecto", "ot", "banca"]
@@ -26,6 +26,7 @@ class Asset(CamelModel):
     criticality: int = Field(ge=1, le=5)
     internet_exposed: bool = False
     tags: list[str] = Field(default_factory=list, max_length=12)
+    crown: Optional[bool] = None
 
 
 class NetworkRange(CamelModel):
@@ -74,6 +75,32 @@ class ManualEdge(CamelModel):
     from_: str = Field(alias="from")
     to: str
     technique: str = "Movimiento lateral"
+    certain: bool = False
+
+
+class Scenario(CamelModel):
+    """Brecha asumida: lo que el atacante ya controla al empezar."""
+    id: str = Field(min_length=1, max_length=40)
+    name: str = Field(min_length=1, max_length=120)
+    kind: Literal["puesto", "identidad", "proveedor", "vpn", "wifi", "interno"] = "puesto"
+    assets: list[str] = Field(default_factory=list, max_length=5000)
+
+
+class Segment(CamelModel):
+    id: str = Field(min_length=1, max_length=40)
+    cidr: str = Field(max_length=60)
+
+
+class NetworkRule(CamelModel):
+    from_: str = Field(alias="from")
+    to: str
+
+
+class Network(CamelModel):
+    """Segmentos de red y qué segmentos llegan a cuáles."""
+    enabled: bool = False
+    segments: list[Segment] = Field(default_factory=list, max_length=500)
+    rules: list[NetworkRule] = Field(default_factory=list, max_length=20000)
 
 
 class EngineInput(CamelModel):
@@ -82,6 +109,8 @@ class EngineInput(CamelModel):
     edges: list[ManualEdge] = Field(default_factory=list, max_length=5000)
     profile: ProfileId = "defecto"
     sla_policy: SlaPolicy = "estandar"
+    scenario: Optional[Scenario] = None
+    network: Optional[Network] = None
 
     def to_engine(self) -> dict:
         """Diccionario camelCase que consume app.engine (idéntico al JSON de la interfaz)."""

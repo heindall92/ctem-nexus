@@ -1,6 +1,7 @@
 /* Cliente del Web Worker para las importaciones: cada tarea va en un Worker propio, de modo que «Cancelar» lo
  * termina al instante sin tocar el cálculo del motor. Si el navegador no permite Workers, se hace aquí mismo. */
 import { atender, recomponer, type Lectura, type PeticionTarea, type Progreso, type Respuesta } from '../engine/tareas';
+import type { BloodHoundParseResult } from '../engine/bloodhound';
 import type { Project } from '../engine/io';
 import Trabajador from '../engine/tareas.worker?worker&inline';
 
@@ -38,4 +39,6 @@ export const leerProyectoEnSegundoPlano = (archivo: Blob, o?: Opciones) => ejecu
 /** El proyecto guardado por esta misma herramienta, ya descifrado. */
 export const leerPropioEnSegundoPlano = (archivo: Blob) => ejecutar<Project | null>({ tipo: 'proyecto', archivo, propio: true });
 export const leerEscaneoEnSegundoPlano = (archivo: File, o?: Opciones) => ejecutar<Lectura>({ tipo: 'escaneo', archivo, nombre: archivo.name }, o);
+/** Los ficheros de una recogida de BloodHound o AzureHound: se leen juntos porque se refieren unos a otros. */
+export const leerDirectorioEnSegundoPlano = (archivos: File[], o?: Opciones) => ejecutar<BloodHoundParseResult>({ tipo: 'directorio', archivos }, o);
 export const esCancelacion = (e: unknown) => (e as { name?: string } | null)?.name === 'AbortError';

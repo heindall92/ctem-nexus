@@ -1,15 +1,17 @@
 /* CTEM-Nexus · motor de priorización y rutas de ataque (sin DOM, sin dependencias).
  *
- * Es la referencia del cálculo. backend/app/engine/prioritization.py es una traducción línea a línea:
+ * Es la referencia del cálculo. backend/app/engine/prioritization.py es una traducción línea a línea (el cálculo del grafo está en grafo.ts y grafo.py):
  * mismas constantes, mismo orden de operaciones, mismo redondeo y mismos textos. La paridad se comprueba
  * con shared/golden-demo.json en las pruebas de los dos lados. Fórmula documentada en docs/SCORING.md. */
 import {
   BAND_LABEL, BAND_THRESHOLDS, CHOKE_MIN_PATHS, CHOKE_SHARE, DEFAULT_PROFILE, ENGINE_VERSION, EXPLOIT_PUBLIC_FLOOR,
-  INTERNET_ID, MAX_PATHS, MAX_PATH_DEPTH, NOT_EXPLOITABLE_FACTOR, PROFILES, PROXIMITY_HOPS, SLA_DAYS, SLA_POLICIES, DEFAULT_SLA_POLICY,
-  VALIDATED_BONUS, WEIGHTS, type Weights,
+  INTERNET_ID, NOT_EXPLOITABLE_FACTOR, PROB_EXPLOIT, PROB_KEV, PROB_MANUAL, PROB_MINIMA, PROB_VALIDADO, PROFILES, PROXIMITY_HOPS, SLA_DAYS, SLA_POLICIES, DEFAULT_SLA_POLICY,
+  TIPOS_IDENTIDAD, VALIDATED_BONUS, WEIGHTS, type Weights,
 } from './constants';
+import { contable, contarLista, contarRutas, detalleObjetivos, indexar, proporcion, r4, rutasMasProbables } from './grafo';
+import { segmentosDe } from './segmentos';
 import type {
-  Asset, AttackPath, Band, ChokePoint, EngineInput, EngineResult, Factor, Finding, GraphAnalysis,
+  Asset, Band, ChokePoint, EngineInput, EngineResult, Factor, Finding, GraphAnalysis,
   GraphEdge, GraphNode, ProfileId, ScoredFinding, SlaPolicy, Summary,
 } from './types';
 
@@ -29,13 +31,25 @@ export function bandFor(score: number): Band {
 
 /* ───────────────────────── Grafo ───────────────────────── */
 
-export function buildGraph(input: EngineInput): { nodes: GraphNode[]; edges: GraphEdge[] } {
-  const ids = new Set(input.assets.map((a) => a.id));
+/** ¿Es un objetivo del atacante? Lo elegido a mano manda; si no, la criticidad 5. */
+export const isCrown = (a: Asset): boolean => a.crown ?? a.criticality === 5;
+
+/** Probabilidad estimada de que un hallazgo dé el paso que promete (ver docs/SCORING.md). */
+export function stepProbability(f: Finding): number {
+  if (f.status === 'validado') return PROB_VALIDADO;
+  return Math.max(PROB_MINIMA, f.kev ? PROB_KEV : 0, f.exploitPublic ? PROB_EXPLOIT : 0, clamp(f.epss ?? 0, 0, 1));
+}
+
+/** Atiende al escenario: el origen es Internet o, en brecha asumida, un punto de partida unido a lo que ya controla. */
+export function buildGraph(input: EngineInput): { nodes: GraphNode[]; edges: GraphEdge[]; blockedByNetwork: string[] } {
+  const ids = new Map(input.assets.map((a) => [a.id, a]));
+  const esc = input.scenario ?? null;
+  const entrada = new Set<string>(esc ? esc.assets : input.assets.filter((a) => a.internetExposed).map((a) => a.id));
   const nodes: GraphNode[] = [
-    { id: INTERNET_ID, label: 'Internet', type: 'internet', criticality: 0, entry: false, crown: false },
+    { id: INTERNET_ID, label: esc ? esc.name : 'Internet', type: esc ? 'origen' : 'internet', criticality: 0, entry: false, crown: false },
     ...[...input.assets]
       .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-      .map((a) => ({ id: a.id, label: a.name, type: a.type, criticality: a.criticality, entry: a.internetExposed, crown: a.criticality === 5 })),
+      .map((a) => ({ id: a.id, label: a.name, type: a.type, criticality: a.criticality, entry: entrada.has(a.id), crown: isCrown(a) })),
   ];
   const map = new Map<string, GraphEdge>();
   const add = (from: string, to: string, technique: string, findingId: string | null, manual: boolean) => {
@@ -44,31 +58,48 @@ export function buildGraph(input: EngineInput): { nodes: GraphNode[]; edges: Gra
     if (!ids.has(to)) return;
     const id = `${from}->${to}`;
     let e = map.get(id);
-    if (!e) { e = { id, from, to, techniques: [], findingIds: [], manual: false }; map.set(id, e); }
+    if (!e) { e = { id, from, to, techniques: [], findingIds: [], manual: false, probability: 1 }; map.set(id, e); }
     if (!e.techniques.includes(technique)) e.techniques.push(technique);
     if (findingId && !e.findingIds.includes(findingId)) e.findingIds.push(findingId);
     if (manual) e.manual = true;
   };
-  for (const a of input.assets) if (a.internetExposed) add(INTERNET_ID, a.id, 'Expuesto a Internet', null, false);
+  // La red: un movimiento por un hallazgo solo cuenta si el segmento de origen llega al de destino.
+  const red = input.network && input.network.enabled ? input.network : null;
+  const segmento = red ? segmentosDe(input.assets, red) : new Map<string, string>();
+  const reglas = new Set((red?.rules ?? []).map((r) => `${r.from}->${r.to}`));
+  const llega = (from: string, to: string): boolean => {
+    if (!red) return true;
+    const a = ids.get(from), b = ids.get(to);
+    if (!a || !b || TIPOS_IDENTIDAD.includes(a.type) || TIPOS_IDENTIDAD.includes(b.type)) return true;
+    const sa = segmento.get(from), sb = segmento.get(to);
+    return sa === undefined || sb === undefined || sa === sb || reglas.has(`${sa}->${sb}`);
+  };
+  const cortados = new Set<string>();
+  for (const id of entrada) add(INTERNET_ID, id, esc ? 'Punto de partida' : 'Expuesto a Internet', null, false);
+  const prob = new Map<string, number>();
   for (const f of input.findings) {
     if (!enablesMovement(f) || !f.leadsTo || f.leadsTo.length === 0) continue;
     const from = f.edgeFrom || f.assetId;
-    for (const to of f.leadsTo) add(from, to, f.technique || f.title, f.id, false);
+    prob.set(f.id, stepProbability(f));
+    for (const to of f.leadsTo) {
+      if (llega(from, to)) add(from, to, f.technique || f.title, f.id, false);
+      else cortados.add(`${from}->${to}`);
+    }
   }
-  for (const m of input.edges) add(m.from, m.to, m.technique, null, true);
+  // Las aristas manuales son hechos que afirma el analista: la red no las filtra. Las de Internet, solo sin escenario.
+  const seguras = new Set<string>();
+  for (const m of input.edges) if (m.from !== INTERNET_ID || !esc) { add(m.from, m.to, m.technique, null, true); if (m.certain) seguras.add(`${m.from}->${m.to}`); }
   const edges = [...map.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  return { nodes, edges };
-}
-
-function adjacency(edges: GraphEdge[]): Map<string, string[]> {
-  const adj = new Map<string, string[]>();
   for (const e of edges) {
-    const list = adj.get(e.from) ?? [];
-    list.push(e.to);
-    adj.set(e.from, list);
+    e.techniques.sort();
+    e.findingIds.sort();
+    // Basta con que funcione uno de los hallazgos (o la relación manual): 1 − producto de los fallos.
+    if (e.from === INTERNET_ID && !e.manual && !e.findingIds.length) continue;
+    let falla = !e.manual ? 1 : seguras.has(e.id) ? 0 : 1 - PROB_MANUAL;
+    for (const f of e.findingIds) falla *= 1 - prob.get(f)!;
+    e.probability = e.from === INTERNET_ID && entrada.has(e.to) ? 1 : r4(1 - falla);
   }
-  for (const list of adj.values()) list.sort();
-  return adj;
+  return { nodes, edges, blockedByNetwork: [...cortados].filter((id) => !map.has(id)).sort() };
 }
 
 /** Saltos mínimos desde cada nodo hasta el activo crítico más cercano (BFS inverso multiorigen). */
@@ -95,59 +126,39 @@ export function hopsToCrown(nodes: GraphNode[], edges: GraphEdge[]): Map<string,
 }
 
 export function analyzeGraph(input: EngineInput): GraphAnalysis {
-  const { nodes, edges } = buildGraph(input);
-  const crown = new Set(nodes.filter((n) => n.crown).map((n) => n.id));
-  const adj = adjacency(edges);
-  const paths: AttackPath[] = [];
-  let truncated = false;
-
-  // DFS de rutas simples desde Internet; se registra cada llegada a un activo crítico y se sigue explorando.
-  const stack: string[] = [INTERNET_ID];
-  const onPath = new Set<string>([INTERNET_ID]);
-  const dfs = (cur: string): void => {
-    if (truncated) return;
-    for (const next of adj.get(cur) ?? []) {
-      if (onPath.has(next)) continue;
-      stack.push(next);
-      onPath.add(next);
-      if (crown.has(next)) {
-        if (paths.length >= MAX_PATHS) { truncated = true; }
-        else paths.push({ nodes: [...stack], target: next, length: stack.length - 1 });
-      }
-      if (!truncated && stack.length - 1 < MAX_PATH_DEPTH) dfs(next);
-      stack.pop();
-      onPath.delete(next);
-      if (truncated) return;
-    }
-  };
-  if (crown.size > 0) dfs(INTERNET_ID);
-
+  const { nodes, edges, blockedByNetwork } = buildGraph(input);
+  const g = indexar(nodes, edges);
+  const { paths, completa } = rutasMasProbables(g);
+  // Si la lista está entera, contar es contarla; si no, programación dinámica sobre el grafo condensado.
+  const c = completa ? contarLista(g, paths) : contarRutas(g);
   const nodePathCount: Record<string, number> = {};
   const edgePathCount: Record<string, number> = {};
-  for (const p of paths) {
-    for (let i = 1; i < p.nodes.length - 1; i++) nodePathCount[p.nodes[i]] = (nodePathCount[p.nodes[i]] ?? 0) + 1;
-    for (let i = 0; i < p.nodes.length - 1; i++) {
-      const id = `${p.nodes[i]}->${p.nodes[i + 1]}`;
-      edgePathCount[id] = (edgePathCount[id] ?? 0) + 1;
-    }
-  }
-  const total = paths.length;
-  const label = new Map(nodes.map((n) => [n.id, n.label]));
+  c.porNodo.forEach((x, i) => { if (x > 0n) nodePathCount[g.ids[i]] = contable(x); });
+  c.porArista.forEach((x, k) => { if (x > 0n) edgePathCount[g.aristas[k].id] = contable(x); });
+  const targets = detalleObjetivos(nodes, g, c);
+
+  // Estrangulamiento: en ≥ 40 % de las rutas o paso obligado hacia ≥ 40 % de los objetivos alcanzables.
+  const aisla = new Map<string, string[]>();
+  const alcanzables = targets.filter((t) => t.hops !== null);
+  for (const t of alcanzables) for (const x of t.mustPass) aisla.set(x, [...(aisla.get(x) ?? []), t.id]);
+  const label = new Map(nodes.map((x) => [x.id, x.label]));
   const chokePoints: ChokePoint[] = [];
-  const isChoke = (count: number) => total > 0 && count >= CHOKE_MIN_PATHS && count / total >= CHOKE_SHARE;
-  for (const id of Object.keys(nodePathCount).sort()) {
-    const c = nodePathCount[id];
-    if (isChoke(c)) chokePoints.push({ id, kind: 'nodo', label: label.get(id) ?? id, paths: c, share: r1((c / total) * 1000) / 1000 });
-  }
-  for (const id of Object.keys(edgePathCount).sort()) {
-    const c = edgePathCount[id];
-    if (isChoke(c)) {
-      const [from, to] = id.split('->');
-      chokePoints.push({ id, kind: 'arista', label: `${label.get(from) ?? from} → ${label.get(to) ?? to}`, paths: c, share: r1((c / total) * 1000) / 1000 });
-    }
-  }
+  const poner = (id: string, kind: ChokePoint['kind'], texto: string, cuenta: bigint) => {
+    const isolates = (aisla.get(id) ?? []).sort();
+    const share = proporcion(cuenta, c.total);
+    if (cuenta < BigInt(CHOKE_MIN_PATHS) || (share < CHOKE_SHARE && isolates.length / alcanzables.length < CHOKE_SHARE)) return;
+    chokePoints.push({ id, kind, label: texto, paths: contable(cuenta), share, isolates });
+  };
+  c.porNodo.forEach((x, i) => poner(g.ids[i], 'nodo', label.get(g.ids[i])!, x));
+  c.porArista.forEach((x, k) => { const e = g.aristas[k]; poner(e.id, 'arista', `${label.get(e.from)} → ${label.get(e.to)}`, x); });
   chokePoints.sort((a, b) => b.paths - a.paths || (a.kind === b.kind ? 0 : a.kind === 'nodo' ? -1 : 1) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  return { nodes, edges, paths, truncated, chokePoints, nodePathCount, edgePathCount };
+
+  // Con el recuento completo, un nodo participa si alguna ruta lo toca; si no, si está entre el origen y un objetivo.
+  const enRuta = g.ids.filter((_, i) => i !== g.origen && (c.modo === 'mas_cortas' || c.porNodo[i] > 0n || c.porObjetivo[i] > 0n));
+  return {
+    nodes, edges, paths, truncated: c.modo === 'mas_cortas' || c.total > BigInt(paths.length), total: contable(c.total), countMode: c.modo, targets, onPath: enRuta,
+    chokePoints, nodePathCount, edgePathCount, blockedByNetwork,
+  };
 }
 
 /* ───────────────────────── Puntuación ───────────────────────── */
@@ -256,10 +267,18 @@ export function summarize(input: EngineInput, scored: ScoredFinding[], graph: Gr
     kevOpen: open.filter((s) => byId.get(s.id)!.kev).length,
     assetsAtRisk: atRisk.size,
     chokePoints: graph.chokePoints.filter((c) => c.kind === 'nodo').length,
-    attackPaths: graph.paths.length,
+    attackPaths: graph.total,
     mttrDays,
     accepted: input.findings.filter((f) => f.status === 'aceptado').length,
   };
+}
+
+/** Índice del escenario: la misma fórmula, solo con los hallazgos abiertos que están en sus rutas. */
+export function scenarioIndex(graph: GraphAnalysis, findings: Finding[], scored: ScoredFinding[]): number {
+  const nodos = new Set(graph.onPath);
+  const aristas = new Set(graph.edges.filter((e) => (e.from === INTERNET_ID || nodos.has(e.from)) && nodos.has(e.to)).flatMap((e) => e.findingIds));
+  const dentro = new Set(findings.filter((f) => isActive(f) && (nodos.has(f.assetId) || aristas.has(f.id))).map((f) => f.id));
+  return exposureIndexOf(scored.filter((s) => dentro.has(s.id)).map((s) => s.score));
 }
 
 /* ───────────────────────── Entrada principal ───────────────────────── */
@@ -271,8 +290,7 @@ export function prioritize(input: EngineInput): EngineResult {
   const sla = SLA_POLICIES[slaPolicy];
   const graph = analyzeGraph(input);
   const hops = hopsToCrown(graph.nodes, graph.edges);
-  const onPath = new Set<string>();
-  for (const p of graph.paths) for (const n of p.nodes) if (n !== INTERNET_ID) onPath.add(n);
+  const onPath = new Set(graph.onPath);
   const assets = new Map(input.assets.map((a) => [a.id, a]));
   // Saltos del hallazgo: los del activo afectado o, si habilita movimiento, 1 + los del destino al que da acceso.
   const findingHops = (f: Finding): number | null => {

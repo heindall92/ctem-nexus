@@ -7,7 +7,7 @@ import { BAND_LABEL } from './constants';
 import { slaCompliance } from './compliance';
 import { CONTROLS, controlsFor } from './controls';
 import { isActive } from './engine';
-import { csvToObjects, safeJsonParse } from './io';
+import { csvToObjects, safeJsonParse, type KairosLink } from './io';
 import { normTitle } from './merge';
 import type { ScanHost, ScanItem, ScanParse } from './scanners';
 import { slaInfo } from './sla';
@@ -247,6 +247,17 @@ export function kairosPlan(project: Record<string, unknown>, assets: Asset[], na
   }
   const meta = isObj(project.meta) ? project.meta : {};
   return { project: str(meta.organizacion ?? meta.nombre, 120) || name, functions: fns.length, items, unsupported };
+}
+
+/** Las funciones de negocio con los activos de aquí que las sostienen: se guardan para elegir objetivos por función. */
+export function funcionesKairos(pairs: Array<{ item: KairosItem; assetId: string }>): KairosLink['functions'] {
+  const out = new Map<string, KairosLink['functions'][number]>();
+  for (const { item, assetId } of pairs) for (const f of item.functions) {
+    const x = out.get(f.id) ?? { id: f.id, name: f.name, level: f.level, assets: [] };
+    if (!x.assets.includes(assetId)) x.assets.push(assetId);
+    out.set(f.id, x);
+  }
+  return [...out.values()].sort((a, b) => b.level - a.level || a.name.localeCompare(b.name, 'es'));
 }
 
 /** Aplica las parejas elegidas: criticidad, etiqueta `kairos:<id>` y responsable si estaba vacío. */

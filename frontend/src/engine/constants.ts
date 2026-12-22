@@ -2,7 +2,7 @@
  * (lo comprueban frontend/src/engine/engine.test.ts y backend/tests/test_parity.py). */
 import type { Band, ProfileId, SlaPolicy } from './types';
 
-export const ENGINE_VERSION = '1.3.0';
+export const ENGINE_VERSION = '1.4.0';
 
 export interface Weights { severidad: number; explotabilidad: number; criticidad: number; exposicion: number; proximidad: number }
 
@@ -51,11 +51,29 @@ export const DEFAULT_SLA_POLICY: SlaPolicy = 'estandar';
 
 export const BAND_LABEL: Record<Band, string> = { critica: 'Crítica', alta: 'Alta', media: 'Media', baja: 'Baja' };
 
-/** Rutas de ataque: profundidad máxima y tope de rutas enumeradas. */
-export const MAX_PATH_DEPTH = 8;
+/** Rutas que se listan (las más probables). El número total no tiene tope: se calcula aparte (grafo.ts). */
 export const MAX_PATHS = 2000;
-/** Un nodo o arista es punto de estrangulamiento si aparece en ≥ CHOKE_SHARE de las rutas (y en ≥ 2). */
+/** Pasos de la búsqueda de rutas: si se agotan, la lista se queda en las encontradas (siempre las más probables). */
+export const MAX_PASOS_RUTAS = 40_000;
+/** Pasos para recorrer las rutas simples dentro de los ciclos. Si no bastan, se cuentan solo las rutas más cortas. */
+export const PRESUPUESTO_CICLOS = 200_000;
+/** Tope de los recuentos en el JSON (2^53 − 1). */
+export const MAX_CONTABLE = 9007199254740991;
+/** Escala de los costes enteros con los que se ordenan las rutas por probabilidad. */
+export const COSTE_ESCALA = 1_000_000;
+
+/** Probabilidad de que un hallazgo dé el paso que promete. Es una estimación para comparar rutas, no una frecuencia. */
+export const PROB_VALIDADO = 1;
+export const PROB_KEV = 0.9;
+export const PROB_EXPLOIT = 0.6;
+export const PROB_MINIMA = 0.1;
+/** Relación conocida que apunta el analista (arista manual). */
+export const PROB_MANUAL = 0.8;
+/** Un nodo o arista es punto de estrangulamiento si aparece en ≥ CHOKE_SHARE de las rutas (y en ≥ 2),
+ * o si es paso obligado hacia ≥ CHOKE_SHARE de los objetivos alcanzables. */
 export const CHOKE_SHARE = 0.4;
 export const CHOKE_MIN_PATHS = 2;
 
 export const INTERNET_ID = 'internet';
+/** Identidades: el movimiento hacia o desde ellas no depende de los segmentos de red. */
+export const TIPOS_IDENTIDAD: string[] = ['identidad', 'grupo', 'cuenta_servicio', 'plantilla'];

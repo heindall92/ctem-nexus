@@ -5,22 +5,24 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useVentana } from '../lib/ventana';
 import { AttackGraph } from '../components/AttackGraph';
 import { TopBar } from '../components/Shell';
+import { PlanOptimo } from '../components/PlanOptimo';
 import { DemoBadge, Empty, PageHeader, Reveal, SectionTitle } from '../components/ui';
 import { isActive } from '../engine/engine';
-import { pathsBrokenBy, rutasRotasPorSolo } from '../engine/impact';
-import { fixPlan, simulate } from '../engine/simulate';
+import { pathsBrokenBy, rutasRotasPor } from '../engine/impact';
+import { escenarioActivo } from '../engine/escenarios';
+import { fixPlan, optimalPlan, simulate } from '../engine/simulate';
 import { useL } from '../i18n';
-import { calcularEnSegundoPlano, UMBRAL_WORKER, useResult } from '../lib/analysis';
+import { calcularEnSegundoPlano, UMBRAL_WORKER, useEntrada, useResult } from '../lib/analysis';
 import { stamp } from '../lib/download';
 import { exportar } from '../lib/exportar';
-import { BAND_COLOR, locale, n1, plural } from '../lib/format';
+import { BAND_COLOR, cuenta, n1, plural } from '../lib/format';
 import type { EngineResult } from '../engine/types';
 import { useStore } from '../store/store';
 
 function Delta({ label, before, after, decimals = false, testId }: { label: string; before: number; after: number; decimals?: boolean; testId?: string }) {
   const L = useL();
   const d = Math.round((after - before) * 10) / 10;
-  const fmt = (x: number) => (decimals ? n1(x) : x.toLocaleString(locale()));
+  const fmt = (x: number) => (decimals ? n1(x) : cuenta(x));
   return (
     <div className="flex flex-col gap-1 px-5 py-4" data-testid={testId}>
       <span className="label">{label}</span>
@@ -43,7 +45,7 @@ export function Simulation() {
   const notify = useStore((s) => s.notify);
   const { result } = useResult();
 
-  const input = useMemo(() => ({ assets: project.assets, findings: project.findings, edges: project.edges, profile: project.profile ?? 'defecto' as const, slaPolicy: project.slaPolicy ?? 'estandar' as const }), [project]);
+  const input = useEntrada();
   const fixedSet = useMemo(() => new Set(fixed), [fixed]);
   // Sin nada marcado, «después» es el resultado actual. Con proyectos grandes, la simulación va al Worker.
   const grande = project.findings.length > UMBRAL_WORKER;
@@ -57,6 +59,7 @@ export function Simulation() {
   }, [deUna, input, fixed]);
   const simulando = !deUna && !(diferido?.fixed === fixed && diferido.input === input);
   const after = deUna ?? diferido?.r ?? result;
+  const escenario = escenarioActivo(project)?.name;
   const plan = useMemo(() => fixPlan(result, project.findings, 10), [result, project.findings]);
   const fById = useMemo(() => new Map(project.findings.map((f) => [f.id, f])), [project.findings]);
   const aName = useMemo(() => new Map(project.assets.map((a) => [a.id, a.name])), [project.assets]);
@@ -77,11 +80,14 @@ export function Simulation() {
     notify((n === 1 ? L(`Simulando el primer paso del plan (${plural(ids.length, 'hallazgo', 'hallazgos')}).`, `Simulating the first plan step (${plural(ids.length, 'finding', 'findings')}).`) : L(`Simulando los ${n} primeros pasos del plan (${plural(ids.length, 'hallazgo', 'hallazgos')}).`, `Simulating the first ${n} plan steps (${plural(ids.length, 'finding', 'findings')}).`)), 'info');
   };
   const exportPlan = () => {
+    const optimo = optimalPlan(result, project.findings, undefined, false);
     const lines = [
       `# ${L('Plan de corrección', 'Fix plan')} · ${project.name}`, '',
-      L(`Orden voraz sobre el grafo de ataque: en cada paso, lo que más rutas rompe por hallazgo (${plan.totalPaths} rutas hacia activos críticos).`, `Greedy order over the attack graph: each step breaks the most paths per finding (${plan.totalPaths} paths to critical assets).`), '',
+      L(`Orden voraz sobre el grafo de ataque: en cada paso, lo que más rutas rompe por hallazgo (${plan.totalPaths} rutas desde ${escenario ?? 'Internet'} hacia los objetivos).`, `Greedy order over the attack graph: each step breaks the most paths per finding (${plan.totalPaths} paths from ${escenario ?? 'the Internet'} to the targets).`), '',
       ...plan.steps.map((st, i) => `${i + 1}. ${st.ids.map((id) => `${id} · ${fById.get(id)?.title ?? id}`).join(' + ')} — ${st.newlyBroken ? L(`rompe ${st.newlyBroken} (acumuladas ${st.cumulativeBroken}/${plan.totalPaths})`, `breaks ${st.newlyBroken} (cumulative ${st.cumulativeBroken}/${plan.totalPaths})`) : L(`puntuación ${n1(st.score)}`, `score ${n1(st.score)}`)}`),
-      '', plan.unbreakable ? L(`${plan.unbreakable} rutas dependen de aristas manuales: no se cortan corrigiendo hallazgos.`, `${plan.unbreakable} paths depend on manual edges: fixing findings does not cut them.`) : '',
+      '', `## ${L('El mínimo para aislar los objetivos', 'The minimum to isolate the targets')}`, '',
+      ...(optimo.ids.length ? optimo.ids.map((id) => `- ${id} · ${fById.get(id)?.title ?? id}`) : [L('- No hay correcciones que los aíslen.', '- No fixes isolate them.')]),
+      '', plan.unbreakable ? L(`${plan.unbreakable} rutas dependen de relaciones conocidas: no se cortan corrigiendo hallazgos.`, `${plan.unbreakable} paths depend on known relationships: fixing findings does not cut them.`) : '',
     ];
     exportar(`plan-correccion-${stamp()}.md`, lines.join('\n'), 'text/markdown;charset=utf-8');
     notify(L('Plan exportado en Markdown.', 'Plan exported as Markdown.'));
@@ -93,7 +99,7 @@ export function Simulation() {
       eyebrow={L('Movilización · simulación', 'Mobilization · simulation')}
       title={L('¿Y si…?', 'What if…?')}
       badge={project.demo ? <DemoBadge /> : undefined}
-      lead={L('Marca hallazgos como corregidos y mira al momento cómo cambian el índice, los críticos, el KEV y las rutas hacia los activos críticos. Es un borrador: el proyecto no cambia.', 'Mark findings as fixed and instantly see how the index, critical findings, KEV and paths to the critical assets change. It is a draft: the project does not change.')}
+      lead={L('Marca hallazgos como corregidos y mira al momento cómo cambian el índice, los críticos, el KEV y las rutas hacia los objetivos. Es un borrador: el proyecto no cambia.', 'Mark findings as fixed and instantly see how the index, critical findings, KEV and paths to the targets change. It is a draft: the project does not change.')}
       actions={candidates.length ? <>
         <button type="button" className="btn" onClick={exportPlan}><FileText />{L('Plan .md', 'Plan .md')}</button>
         {fixed.length > 0 && <button type="button" className="btn" onClick={() => setFixed([])}><Eraser />{L('Vaciar', 'Clear')}</button>}
@@ -121,6 +127,7 @@ export function Simulation() {
       <div className="mx-auto flex max-w-[1240px] flex-col gap-5 px-4 pb-8 sm:px-8">
         {header}
 
+        {escenario && <p className="text-[0.8125rem] text-ink-2">{L('Punto de partida:', 'Starting point:')} <strong className="text-ink">{escenario}</strong>. <button type="button" className="text-accent underline underline-offset-4" onClick={() => setView('rutas')}>{L('Cambiarlo', 'Change it')}</button></p>}
         <p role="status" className="-mb-3 min-h-0 text-xs text-ink-3" data-testid="aviso-simulacion">{simulando ? L('Calculando la simulación…', 'Computing the simulation…') : ''}</p>
 
         <Reveal as="section" delay={0.04} className="panel grid grid-cols-2 gap-px overflow-hidden bg-[var(--color-hairline-strong)] sm:grid-cols-5 [&>*]:bg-surface [&>*:last-child]:col-span-2 sm:[&>*:last-child]:col-span-1" aria-label={L('Antes y después', 'Before and after')} aria-live="polite" aria-busy={simulando} data-simulando={simulando ? '1' : undefined}>
@@ -135,7 +142,7 @@ export function Simulation() {
           <Reveal as="section" delay={0.08} className="panel overflow-hidden" aria-label={L('Plan propuesto', 'Proposed plan')}>
             <SectionTitle
               title={L('Plan propuesto', 'Proposed plan')}
-              detail={L(`Cada paso rompe el máximo de rutas por hallazgo corregido. ${plan.steps.filter((s) => s.newlyBroken).length} pasos cortan ${plan.totalPaths - plan.unbreakable} de ${plan.totalPaths} rutas.`, `Each step breaks the most paths per fixed finding. ${plan.steps.filter((s) => s.newlyBroken).length} steps cut ${plan.totalPaths - plan.unbreakable} of ${plan.totalPaths} paths.`)}
+              detail={`${L(`Cada paso rompe el máximo de rutas por hallazgo corregido. ${plan.steps.filter((s) => s.newlyBroken).length} pasos cortan ${plan.totalPaths - plan.unbreakable} de ${plan.totalPaths} rutas.`, `Each step breaks the most paths per fixed finding. ${plan.steps.filter((s) => s.newlyBroken).length} steps cut ${plan.totalPaths - plan.unbreakable} of ${plan.totalPaths} paths.`)}${plan.partial ? L(` Trabaja con las ${plan.totalPaths} rutas más probables de ${cuenta(b.attackPaths)}.`, ` It works with the ${plan.totalPaths} likeliest paths out of ${cuenta(b.attackPaths)}.`) : ''}`}
             />
             {/* Escalera: rutas rotas acumuladas por paso */}
             {plan.totalPaths > 0 && (
@@ -165,16 +172,16 @@ export function Simulation() {
                 </li>
               ))}
             </ol>
-            {plan.unbreakable > 0 && <p className="border-t border-hairline px-5 py-3 text-xs text-ink-3">{L(`${plan.unbreakable} rutas dependen de aristas manuales: no se cortan corrigiendo hallazgos.`, `${plan.unbreakable} paths depend on manual edges: fixing findings does not cut them.`)}</p>}
+            {plan.unbreakable > 0 && <p className="border-t border-hairline px-5 py-3 text-xs text-ink-3">{L(`${plan.unbreakable} rutas dependen de relaciones conocidas: no se cortan corrigiendo hallazgos.`, `${plan.unbreakable} paths depend on known relationships: fixing findings does not cut them.`)}</p>}
           </Reveal>
 
           <Reveal as="section" delay={0.12} className="panel overflow-hidden" aria-label={L('Hallazgos a corregir', 'Findings to fix')}>
-            <SectionTitle title={L('Hallazgos a corregir', 'Findings to fix')} detail={fixed.length ? L(`${fixed.length} marcados · rompen ${brokenNow} de ${plan.totalPaths} rutas`, `${fixed.length} selected · they break ${brokenNow} of ${plan.totalPaths} paths`) : L('Marca los que darías por corregidos.', 'Tick the ones you would count as fixed.')} />
+            <SectionTitle title={L('Hallazgos a corregir', 'Findings to fix')} detail={fixed.length ? L(`${fixed.length} marcados · rompen ${cuenta(brokenNow)} de ${cuenta(b.attackPaths)} rutas`, `${fixed.length} selected · they break ${cuenta(brokenNow)} of ${cuenta(b.attackPaths)} paths`) : L('Marca los que darías por corregidos.', 'Tick the ones you would count as fixed.')} />
             <ul ref={listaRef} className="max-h-[520px] divide-hair overflow-y-auto border-t border-hairline" data-testid="candidatos-sim">
               {v.arriba > 0 && <li aria-hidden="true" data-hueco="1" style={{ height: v.arriba }} />}
               {candidates.slice(v.inicio, v.fin).map((s) => {
                 const f = fById.get(s.id)!;
-                const solo = rutasRotasPorSolo(result.graph).get(s.id) ?? 0;
+                const solo = rutasRotasPor(result.graph, s.id);
                 const step = stepOf.get(s.id);
                 return (
                   <li key={s.id}>
@@ -185,7 +192,7 @@ export function Simulation() {
                         <span className="block text-[0.8125rem] font-medium leading-snug">{f.title}</span>
                         <span className="mt-0.5 block text-xs text-ink-3">
                           <span className="num">{f.id}</span> · {aName.get(f.assetId) ?? f.assetId}
-                          {solo > 0 && <> · {L(`rompe ${solo} ${solo === 1 ? 'ruta' : 'rutas'} por sí solo`, `breaks ${solo} ${solo === 1 ? 'path' : 'paths'} on its own`)}</>}
+                          {solo > 0 && <> · {L(`rompe ${cuenta(solo)} ${solo === 1 ? 'ruta' : 'rutas'} por sí solo`, `breaks ${cuenta(solo)} ${solo === 1 ? 'path' : 'paths'} on its own`)}</>}
                           {f.kev && <> · KEV</>}
                         </span>
                       </span>
@@ -199,16 +206,18 @@ export function Simulation() {
           </Reveal>
         </div>
 
+        <PlanOptimo result={result} findings={project.findings} onSimular={(ids) => { setFixed(ids); notify(L(`Simulando el mínimo (${plural(ids.length, 'hallazgo', 'hallazgos')}).`, `Simulating the minimum (${plural(ids.length, 'finding', 'findings')}).`), 'info'); }} />
+
         <Reveal as="section" delay={0.16} className="panel overflow-hidden" aria-label={L('Grafo tras las correcciones', 'Graph after the fixes')}>
           <SectionTitle
             title={L('Grafo tras las correcciones', 'Graph after the fixes')}
-            detail={L(`Quedan ${a.attackPaths} de ${b.attackPaths} rutas hacia los activos críticos.`, `${a.attackPaths} of ${b.attackPaths} paths to the critical assets remain.`)}
+            detail={L(`Quedan ${cuenta(a.attackPaths)} de ${cuenta(b.attackPaths)} rutas hacia los objetivos.`, `${cuenta(a.attackPaths)} of ${cuenta(b.attackPaths)} paths to the targets remain.`)}
             actions={<button type="button" className="btn btn-sm" onClick={() => { const top = fixed[0]; setView('priorizacion'); if (top) selectFinding(top); }} disabled={!fixed.length}><Sparkles />{L('Ver el primero en priorización', 'Open the first in prioritization')}</button>}
           />
           <div className="border-t border-hairline bg-ground/40 px-4 py-5">
             {a.attackPaths > 0 || after.graph.edges.length > 0
               ? <AttackGraph graph={after.graph} highlight={null} focusNode={null} onNode={() => undefined} />
-              : <p className="py-8 text-center text-[0.875rem] text-ink-2">{L('Sin rutas: ningún camino lleva ya desde Internet hasta un activo crítico.', 'No paths: nothing leads from the Internet to a critical asset any more.')}</p>}
+              : <p className="py-8 text-center text-[0.875rem] text-ink-2">{L(`Sin rutas: ningún camino lleva ya desde ${escenario ? `«${escenario}»` : 'Internet'} hasta un objetivo.`, `No paths: nothing leads from ${escenario ? `“${escenario}”` : 'the Internet'} to a target any more.`)}</p>}
           </div>
         </Reveal>
 

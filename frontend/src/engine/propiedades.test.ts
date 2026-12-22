@@ -1,6 +1,7 @@
 /* Pruebas de propiedades de los importadores: entradas generadas (no solo los ejemplos hostiles escritos a mano).
  * Lo que se exige a todos: ante cualquier fichero, o devuelven datos dentro de sus límites o lanzan un Error con un
  * mensaje para quien importa. Un TypeError o un RangeError es un fallo del importador, no del fichero. */
+import { entradaDe } from './escenarios';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import * as fc from 'fast-check';
@@ -106,7 +107,7 @@ describe('proyecto y CSV', () => {
       expect(parseProject(JSON.stringify(p))).toEqual(p);
       expect(({} as Record<string, unknown>).polluted).toBeUndefined();
       // Y el motor siempre puede con ello.
-      for (const s of prioritize({ ...p, edges: p.edges }).scored) { expect(s.score).toBeGreaterThanOrEqual(0); expect(s.score).toBeLessThanOrEqual(100); }
+      for (const s of prioritize(entradaDe(p)).scored) { expect(s.score).toBeGreaterThanOrEqual(0); expect(s.score).toBeLessThanOrEqual(100); }
     }), VECES);
   });
 

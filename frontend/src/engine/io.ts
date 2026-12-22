@@ -4,12 +4,13 @@ import { fmt } from './engine';
 import { explanationIn, reasonsIn, type Lang } from './explain';
 import { guideIn, type RemediationGuide } from './remediation';
 import { slaInfo } from './sla';
-import { fixPlan } from './simulate';
+import { fixPlan, optimalPlan } from './simulate';
 import { CONTROLS, controlsFor } from './controls';
 import { parseRetest, parseValidation, retestStats } from './retest';
 import { PROFILE_IDS } from './constants';
 import type { IntelMeta } from './intel';
-import type { Asset, AssetType, Band, EngineResult, Finding, FindingKind, FindingSource, FindingStatus, ManualEdge, NetworkRange, ProfileId, RiskException, ScoredFinding, SlaPolicy } from './types';
+import type { Asset, AssetType, Band, EngineResult, Finding, FindingKind, FindingSource, FindingStatus, ManualEdge, NetworkRange, ProfileId, RiskException, Scenario, ScenarioKind, ScoredFinding, SlaPolicy } from './types';
+import type { ReglasRed } from './escenarios';
 import { SLA_POLICY_IDS } from './constants';
 import { MAX_EXPORTACIONES, parseExportacion, type Exportacion } from './integridad';
 import { parseMapa, type MapaSeudonimos } from './seudonimos';
@@ -23,6 +24,13 @@ export interface Project {
   ranges: NetworkRange[];
   findings: Finding[];
   edges: ManualEdge[];
+  /** Escenarios de brecha asumida (además de Internet, que siempre está) y el que se está mirando. */
+  scenarios?: Scenario[];
+  activeScenario?: string;
+  /** Qué rangos llegan a cuáles. Sin activar, todo se ve con todo. */
+  network?: ReglasRed;
+  /** Funciones de negocio leídas de KAIROS y los activos que las sostienen (para elegir objetivos por función). */
+  kairos?: KairosLink;
   /** Pasos de la guía de remediación marcados como hechos, por hallazgo (índices). Opcional. */
   progress?: Record<string, number[]>;
   /** Perfil de ponderación del proyecto (por defecto, «defecto»). */
@@ -47,6 +55,7 @@ export interface Project {
   exportaciones?: Exportacion[];
 }
 
+export interface KairosLink { at: string; functions: Array<{ id: string; name: string; level: Asset['criticality']; assets: string[] }> }
 export interface EnsLink { category: 'BÁSICA' | 'MEDIA' | 'ALTA'; levels: Record<string, string>; project: string; at: string }
 export interface RosettaLinkData { generado: string; proyecto: string; estados: Record<string, 'implantado' | 'parcial' | 'pendiente' | 'no-aplica'>; at: string }
 export interface EcoLog { at: string; tool: string; dir: 'entrada' | 'salida'; tipo: string; detail: string }
@@ -80,12 +89,15 @@ export interface Snapshot {
   accepted: number;
   overdue: number;
   mttrDays: number | null;
+  /** Escenario desde el que se contaban las rutas (sin valor, Internet). */
+  scenario?: string;
 }
 
 export const MAX_IMPORTS = 50;
 export const MAX_SNAPSHOTS = 104;
 
-const ASSET_TYPES: AssetType[] = ['servidor', 'estacion', 'aplicacion_web', 'base_datos', 'controlador_dominio', 'pki', 'perimetro', 'nube', 'identidad'];
+const ASSET_TYPES: AssetType[] = ['servidor', 'estacion', 'aplicacion_web', 'base_datos', 'controlador_dominio', 'pki', 'perimetro', 'nube', 'identidad', 'grupo', 'cuenta_servicio', 'plantilla'];
+const KINDS_ESCENARIO: ScenarioKind[] = ['puesto', 'identidad', 'proveedor', 'vpn', 'wifi', 'interno'];
 const KINDS: FindingKind[] = ['cve', 'configuracion', 'identidad'];
 const STATUSES: FindingStatus[] = ['abierto', 'validado', 'no_explotable', 'mitigado', 'aceptado'];
 const CVE_RE = /^CVE-\d{4}-\d{4,7}$/i;
@@ -219,6 +231,7 @@ export function normalizeAsset(raw: Record<string, unknown>, i: number): Asset |
     criticality: Math.min(5, Math.max(1, crit)) as Asset['criticality'],
     internetExposed: bool(raw.internetExposed ?? raw.expuesto),
     tags: list(raw.tags ?? raw.etiquetas).slice(0, 12),
+    ...(typeof raw.crown === 'boolean' ? { crown: raw.crown } : {}),
   };
 }
 
@@ -347,7 +360,7 @@ export function parseProject(text: string): Project | null {
   const assets = arr('assets').map(normalizeAsset).filter((a): a is Asset => !!a);
   const findings = arr('findings').map((f, i) => normalizeFinding(f, i, assets)).filter((f): f is Finding => !!f);
   const ranges: NetworkRange[] = arr('ranges').map((r, i) => ({ id: str(r.id, 40) || `r${i + 1}`, cidr: str(r.cidr, 60), label: str(r.label, 120), inScope: r.inScope !== false })).filter((r) => r.cidr);
-  const edges: ManualEdge[] = arr('edges').map((e, i) => ({ id: str(e.id, 40) || `e${i + 1}`, from: str(e.from, 40), to: str(e.to, 40), technique: str(e.technique, 160) || 'Movimiento lateral' })).filter((e) => e.from && e.to);
+  const edges: ManualEdge[] = arr('edges').map((e, i) => ({ id: str(e.id, 40) || `e${i + 1}`, from: str(e.from, 40), to: str(e.to, 40), technique: str(e.technique, 160) || 'Movimiento lateral', ...(e.certain === true ? { certain: true } : {}) })).filter((e) => e.from && e.to);
   const progress: Record<string, number[]> = {};
   const rawProgress = data.progress && typeof data.progress === 'object' ? (data.progress as Record<string, unknown>) : {};
   const ids = new Set(findings.map((f) => f.id));
@@ -357,6 +370,32 @@ export function parseProject(text: string): Project | null {
     if (clean.length) progress[id] = clean;
   }
   const project: Project = { format: 'ctem-nexus', version: 1, name: str(data.name, 120) || 'Proyecto importado', demo: data.demo === true, assets, ranges, findings, edges, progress };
+  const idsActivo = new Set(assets.map((a) => a.id));
+  const vistos = new Set<string>(['internet']);
+  const scenarios: Scenario[] = arr('scenarios').slice(0, 20).map((s, i) => ({
+    id: str(s.id, 40) || `esc${i + 1}`, name: str(s.name, 120) || `Escenario ${i + 1}`, kind: pick(s.kind, KINDS_ESCENARIO, 'puesto'),
+    assets: [...new Set(list(s.assets))].filter((x) => idsActivo.has(x)),
+  })).filter((s) => !vistos.has(s.id) && !!vistos.add(s.id));
+  if (scenarios.length) project.scenarios = scenarios;
+  if (scenarios.some((s) => s.id === data.activeScenario)) project.activeScenario = data.activeScenario as string;
+  const kairos = data.kairos as Record<string, unknown> | undefined;
+  if (kairos && typeof kairos === 'object' && Array.isArray(kairos.functions)) {
+    const functions = (kairos.functions.slice(0, 300) as unknown[]).filter((x): x is Record<string, unknown> => !!x && typeof x === 'object').map((f, i) => ({
+      id: str(f.id, 60) || `f${i + 1}`, name: str(f.name, 160), level: Math.min(5, Math.max(1, Math.round(num(f.level) ?? 3))) as Asset['criticality'],
+      assets: [...new Set(list(f.assets))].filter((x) => idsActivo.has(x)),
+    })).filter((f) => f.name && f.assets.length);
+    if (functions.length) project.kairos = { at: DATE_RE.test(str(kairos.at, 10)) ? str(kairos.at, 10) : '', functions };
+  }
+  const red = data.network as Record<string, unknown> | undefined;
+  if (red && typeof red === 'object' && Array.isArray(red.rules)) {
+    const idsRango = new Set(ranges.map((r) => r.id));
+    const reglas = new Map<string, ReglasRed['rules'][number]>();
+    for (const r of red.rules.slice(0, 20000) as Array<Record<string, unknown> | null>) {
+      const de = str(r?.from, 40), a = str(r?.to, 40);
+      if (de !== a && idsRango.has(de) && idsRango.has(a)) reglas.set(`${de}>${a}`, { from: de, to: a });
+    }
+    project.network = { enabled: red.enabled === true, rules: [...reglas.values()] };
+  }
   if (PROFILE_IDS.includes(data.profile as ProfileId)) project.profile = data.profile as ProfileId;
   const intel = parseIntelMeta(data.intel);
   if (intel) project.intel = intel;
@@ -432,6 +471,7 @@ function parseSnapshot(r: Record<string, unknown>): Snapshot | null {
     accepted: n(r.accepted),
     overdue: n(r.overdue),
     mttrDays: mttr === null ? null : Math.max(0, Math.round(mttr * 10) / 10),
+    ...(str(r.scenario, 120) ? { scenario: str(r.scenario, 120) } : {}),
   };
 }
 
@@ -557,9 +597,10 @@ export function githubIssues(findings: Finding[], assets: Asset[], result: Engin
   });
 }
 
-export function reportMarkdown(project: Pick<Project, 'name' | 'demo'> & Partial<Pick<Project, 'profile' | 'intel' | 'snapshots' | 'slaPolicy' | 'ens' | 'rosetta' | 'imports'>>, findings: Finding[], assets: Asset[], result: EngineResult, date = new Date(), author = '', lang: Lang = 'es'): string {
+export function reportMarkdown(project: Pick<Project, 'name' | 'demo'> & Partial<Pick<Project, 'profile' | 'intel' | 'snapshots' | 'slaPolicy' | 'ens' | 'rosetta' | 'imports' | 'scenarios' | 'activeScenario' | 'network'>>, findings: Finding[], assets: Asset[], result: EngineResult, date = new Date(), author = '', lang: Lang = 'es'): string {
   const L = (es: string, en: string) => (lang === 'en' ? en : es);
   const s = result.summary;
+  const desde = project.scenarios?.find((x) => x.id === project.activeScenario)?.name ?? 'Internet';
   const fById = new Map(findings.map((f) => [f.id, f]));
   const aById = new Map(assets.map((a) => [a.id, a]));
   const top = result.scored.filter((x) => { const f = fById.get(x.id); return f && (f.status === 'abierto' || f.status === 'validado'); }).slice(0, 10);
@@ -596,7 +637,7 @@ export function reportMarkdown(project: Pick<Project, 'name' | 'demo'> & Partial
     `| ${L('Críticos / Altos / Medios / Bajos', 'Critical / High / Medium / Low')} | ${s.byBand.critica} / ${s.byBand.alta} / ${s.byBand.media} / ${s.byBand.baja} |`,
     `| ${L('En CISA KEV', 'In CISA KEV')} | ${s.kevOpen} |`,
     `| ${L('Activos en riesgo', 'Assets at risk')} | ${s.assetsAtRisk} |`,
-    `| ${L('Rutas de ataque hacia activos críticos', 'Attack paths to critical assets')} | ${s.attackPaths} |`,
+    `| ${L(`Rutas de ataque desde ${mdEsc(desde)} hasta los objetivos`, `Attack paths from ${mdEsc(desde)} to the targets`)}${result.graph.countMode === 'mas_cortas' ? L(' (las más cortas)', ' (the shortest)') : ''} | ${s.attackPaths} |`,
     `| ${L('Puntos de estrangulamiento', 'Choke points')} | ${s.chokePoints} |`,
     `| ${L('MTTR (días)', 'MTTR (days)')} | ${s.mttrDays === null ? '—' : numIn(lang, s.mttrDays)} |`, '',
     `## ${L('Riesgos principales', 'Top risks')}`, '', `| # | ${L('Hallazgo', 'Finding')} | ${L('Activo', 'Asset')} | ${L('Prioridad', 'Priority')} | ${L('Puntuación', 'Score')} | SLA |`, '|---:|---|---|---|---:|---:|',
@@ -609,7 +650,7 @@ export function reportMarkdown(project: Pick<Project, 'name' | 'demo'> & Partial
       ? result.graph.chokePoints.map((c) => `- **${mdEsc(c.label)}** (${c.kind === 'nodo' ? L('nodo', 'node') : L('arista', 'edge')}): ${L(`presente en ${c.paths} de ${s.attackPaths} rutas`, `present in ${c.paths} of ${s.attackPaths} paths`)} (${Math.round(c.share * 100)} %).`)
       : [L('- No se han identificado puntos de estrangulamiento.', '- No choke points were identified.')]), '',
     `## ${L('Recomendación', 'Recommendation')}`, '',
-    L('Corregir primero los hallazgos que coinciden con puntos de estrangulamiento: cortan el mayor número de rutas hacia los activos críticos con el menor esfuerzo.', 'Fix first the findings on choke points: they break the most paths to the critical assets with the least effort.'), '');
+    L('Corregir primero los hallazgos que coinciden con puntos de estrangulamiento: cortan el mayor número de rutas hacia los objetivos con el menor esfuerzo.', 'Fix first the findings on choke points: they break the most paths to the targets with the least effort.'), '');
   const plan = fixPlan(result, findings, 5);
   if (plan.steps.length) {
     out.push(`## ${L('Cinco acciones', 'Five actions')}`, '');
@@ -619,6 +660,21 @@ export function reportMarkdown(project: Pick<Project, 'name' | 'demo'> & Partial
       out.push(`${i + 1}. ${names}: ${effect}.`);
     });
     out.push('');
+  }
+  if (result.graph.targets.length) {
+    const g = result.graph;
+    const nombre = new Map(g.nodes.map((n) => [n.id, n.label]));
+    const pc = (p: number) => `${numIn(lang, Math.round(p * 1000) / 10)} %`;
+    out.push(`## ${L('Objetivos del atacante', 'Attacker targets')}`, '',
+      `${L('Punto de partida', 'Starting point')}: ${mdEsc(desde)}.${project.network?.enabled ? L(' Los movimientos se limitan a lo que permiten las reglas de red.', ' Moves are limited to what the network rules allow.') : ''}`, '',
+      `| ${L('Objetivo', 'Target')} | ${L('Rutas', 'Paths')} | ${L('Saltos', 'Hops')} | ${L('Ruta más probable', 'Likeliest path')} | ${L('Paso obligado', 'Mandatory step')} |`, '|---|---:|---:|---:|---|',
+      ...g.targets.slice(0, 25).map((t) => `| ${mdEsc(t.label)} | ${t.paths} | ${t.hops ?? '—'} | ${t.hops === null ? '—' : t.hops === 1 ? L('acceso directo', 'direct access') : pc(t.probability)} | ${t.mustPass.filter((x) => !x.includes('->')).map((x) => mdEsc(nombre.get(x) ?? x)).join(' → ') || '—'} |`), '');
+    const corte = optimalPlan(result, findings, undefined, false);
+    if (corte.ids.length) {
+      out.push(L(`El mínimo para aislar ${corte.isolated.length === 1 ? 'el objetivo' : `${corte.isolated.length} objetivos`} ${corte.ids.length === 1 ? 'es una corrección' : `son ${corte.ids.length} correcciones`}:`, `The minimum to isolate ${corte.isolated.length === 1 ? 'the target' : `${corte.isolated.length} targets`} is ${corte.ids.length} ${corte.ids.length === 1 ? 'fix' : 'fixes'}:`), '',
+        ...corte.ids.map((id) => `- ${mdEsc(id)} · ${mdEsc(fById.get(id)?.title ?? id)}`), '');
+    }
+    out.push(L('_La probabilidad compara rutas entre sí; no es la frecuencia con la que ocurrirán._', '_The probability compares paths with each other; it is not how often they will happen._'), '');
   }
   // Controles afectados (Rosetta): dónde cae la exposición abierta en el mapa multinorma.
   const byCtl = new Map<string, { n: number; serious: number; worst: number }>();

@@ -15,9 +15,9 @@ export const MAX_SEUDONIMOS = 100_000;
 export const RETIRADO = '[texto retirado]';
 
 const PREFIJO: Record<AssetType, string> = {
-  servidor: 'SRV', estacion: 'PC', aplicacion_web: 'WEB', base_datos: 'BD', controlador_dominio: 'CD', pki: 'PKI', perimetro: 'PER', nube: 'NUBE', identidad: 'ID',
+  servidor: 'SRV', estacion: 'PC', aplicacion_web: 'WEB', base_datos: 'BD', controlador_dominio: 'CD', pki: 'PKI', perimetro: 'PER', nube: 'NUBE', identidad: 'ID', grupo: 'GRP', cuenta_servicio: 'SVC', plantilla: 'TPL',
 };
-const SEUDONIMO = /^(?:(?:SRV|PC|WEB|BD|CD|PKI|PER|NUBE|ID|RESP|RED|EQUIPO|PROYECTO|USUARIO)-\d{2,6}|dominio-\d{2,6}\.example|correo-\d{2,6}@dominio\.example|198\.(?:18|19)\.\d{1,3}\.\d{1,3}(?:\/\d{1,2})?|24\d\.\d{1,3}\.\d{1,3}\.\d{1,3}(?:\/\d{1,2})?|2001:db8:[0-9a-f:]+(?:\/\d{1,3})?)$/;
+const SEUDONIMO = /^(?:(?:SRV|PC|WEB|BD|CD|PKI|PER|NUBE|ID|GRP|SVC|TPL|ESC|FUNCION|RESP|RED|EQUIPO|PROYECTO|USUARIO)-\d{2,6}|dominio-\d{2,6}\.example|correo-\d{2,6}@dominio\.example|198\.(?:18|19)\.\d{1,3}\.\d{1,3}(?:\/\d{1,2})?|24\d\.\d{1,3}\.\d{1,3}\.\d{1,3}(?:\/\d{1,2})?|2001:db8:[0-9a-f:]+(?:\/\d{1,3})?)$/;
 
 const IPV4 = /(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\d]|\.\d)/g;
 const IPV6 = /(?<![\w:.])(?=[0-9a-f:]*:[0-9a-f]*:)(?:[0-9a-f]{1,4})?(?::{1,2}[0-9a-f]{1,4}){2,7}(?:::)?(?![\w:])/gi;
@@ -255,6 +255,7 @@ export async function seudonimizar(p: Project, o: OpcionesCopia = {}): Promise<C
   const libre = (s: string) => (s ? (o.conservarTextos ? z.texto(s) : RETIRADO) : s);
   const assets = p.assets.map((a, i) => ({ ...a, id: idDe(a.id), name: nombres[i], ip: z.ip(a.ip), owner: persona(a.owner), tags: a.tags.map((t) => z.texto(t)) }));
   const ranges = p.ranges.map((r, i) => ({ id: `r${i + 1}`, cidr: z.ip(r.cidr), label: z.termino('RED', r.label || r.cidr), inScope: r.inScope }));
+  const rango = new Map(p.ranges.map((r, i) => [r.id, `r${i + 1}`]));
   const idsH = new Map<string, string>();
   const findings: Finding[] = [];
   for (let i = 0; i < p.findings.length; i++) {
@@ -276,14 +277,18 @@ export async function seudonimizar(p: Project, o: OpcionesCopia = {}): Promise<C
   }
   const project: Project = {
     format: 'ctem-nexus', version: 1, name: nombreProyecto, demo: p.demo, assets, ranges, findings,
-    edges: p.edges.map((e, i) => ({ id: `e${i + 1}`, from: idDe(e.from), to: idDe(e.to), technique: z.texto(e.technique) })),
+    edges: p.edges.map((e, i) => ({ id: `e${i + 1}`, from: idDe(e.from), to: idDe(e.to), technique: z.texto(e.technique), ...(e.certain ? { certain: true } : {}) })),
+    ...(p.scenarios ? { scenarios: p.scenarios.map((s, i) => ({ id: `esc${i + 1}`, name: z.termino('ESC', s.name), kind: s.kind, assets: s.assets.map(idDe) })) } : {}),
+    ...(p.scenarios?.some((s) => s.id === p.activeScenario) ? { activeScenario: `esc${p.scenarios.findIndex((s) => s.id === p.activeScenario) + 1}` } : {}),
+    ...(p.kairos ? { kairos: { at: p.kairos.at, functions: p.kairos.functions.map((f, i) => ({ id: `f${i + 1}`, name: z.termino('FUNCION', f.name), level: f.level, assets: f.assets.map(idDe) })) } } : {}),
+    ...(p.network ? { network: { enabled: p.network.enabled, rules: p.network.rules.filter((r) => rango.has(r.from) && rango.has(r.to)).map((r) => ({ from: rango.get(r.from)!, to: rango.get(r.to)! })) } } : {}),
     progress: Object.fromEntries(Object.entries(p.progress ?? {}).filter(([k]) => idsH.has(k)).map(([k, v]) => [idsH.get(k)!, v])),
     // Fuera a propósito: el mapa, el registro de exportaciones y el de intercambios (llevan nombres de ficheros).
     ...(p.profile ? { profile: p.profile } : {}),
     ...(p.slaPolicy ? { slaPolicy: p.slaPolicy } : {}),
     ...(p.intel ? { intel: p.intel } : {}),
     ...(p.imports ? { imports: p.imports.map((x, i) => ({ ...x, file: `fichero-${i + 1}` })) } : {}),
-    ...(p.snapshots ? { snapshots: p.snapshots.map((x) => ({ ...x, label: '' })) } : {}),
+    ...(p.snapshots ? { snapshots: p.snapshots.map(({ scenario, ...x }) => ({ ...x, label: '', ...(scenario ? { scenario: z.termino('ESC', scenario) } : {}) })) } : {}),
     ...(p.ens ? { ens: { ...p.ens, project: '' } } : {}),
     ...(p.rosetta ? { rosetta: { ...p.rosetta, proyecto: '' } } : {}),
   };

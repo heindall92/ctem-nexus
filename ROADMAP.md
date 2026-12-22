@@ -25,7 +25,7 @@ al BIA (KAIROS) y a la formación (ARGOS) sin copiar datos a mano y sin que nada
 | 1.2.1 ✓ | 7 · Ecosistema 2 | MCP-Shield, octava herramienta: su sobre «hallazgos» entra con guía, ATT&CK y controles |
 | 1.3.0 ✓ | 8 · Datos reales | Que no pierda nada y vaya fluida con 50.000 hallazgos |
 | 1.4.0 ✓ | 9 · Proteger el mapa | Cifrado del proyecto, API con credencial y entregas firmadas |
-| 1.5.0 | 10 · Grafo exacto | Brecha asumida, objetivos elegidos, identidades y corte mínimo exacto |
+| 1.5.0 ✓ | 10 · Grafo exacto | Brecha asumida, objetivos elegidos, identidades y corte mínimo exacto |
 | 1.6.0 | 11 · Priorización de referencia | CVSS 4.0, SSVC, VEX, controles compensatorios y nota contrastada con la historia |
 | 1.7.0 | 12 · Superficie externa y amenaza | Shodan, Censys, crt.sh, subdominios, ransomware y STIX 2.1, más nube, SBOM e identidad en la nube |
 | 1.8.0 | 13 · Validación y detección | dark_spear, pruebas de equipo morado y cobertura de detección |
@@ -310,32 +310,40 @@ documentado.
 **Resultado (22 de diciembre de 2026).** Cada punto de la aceptación se comprueba desde fuera de la herramienta en
 `tests/proteccion_app.py`: IndexedDB se vuelca en crudo, el `.ctem` se descifra con Python, el manifiesto se pasa por
 `sha256sum -c` y la API se arranca y se llama sin token. Las pruebas de propiedades destaparon tres fallos en los
-importadores y la revisión de la API, uno más grave: un XML en UTF-16 esquivaba el rechazo de entidades. Queda por
-hacer una vez publicada la versión: ejecutar `gh attestation verify` sobre la release, porque la firma solo existe
-cuando el flujo de publicación corre en GitHub.
+importadores y la revisión de la API, uno más grave: un XML en UTF-16 esquivaba el rechazo de entidades. La
+firma se comprobó sobre la release ya publicada: sumas, procedencia e inventario verificados con
+`gh attestation verify`.
 
-## Fase 10 · Grafo exacto (1.5.0)
+## Fase 10 · Grafo exacto (1.5.0) ✔
 
-- [ ] **Brecha asumida**: puntos de entrada configurables además de Internet (puesto de usuario comprometido,
+- [x] **Brecha asumida**: puntos de entrada configurables además de Internet (puesto de usuario comprometido,
   proveedor con acceso, VPN, red wifi, interno). Cada escenario tiene sus rutas y su índice.
-- [ ] **Objetivos explícitos**: marcar «joyas de la corona» por activo o por función de negocio de KAIROS, sin
+- [x] **Objetivos explícitos**: marcar «joyas de la corona» por activo o por función de negocio de KAIROS, sin
   depender de la criticidad 5.
-- [ ] **Identidades como nodos**: usuarios, grupos, cuentas de servicio y plantillas de certificado dejan de
+- [x] **Identidades como nodos**: usuarios, grupos, cuentas de servicio y plantillas de certificado dejan de
   plegarse sobre el equipo. Importadores de BloodHound CE y de AzureHound (Entra ID).
-- [ ] **Alcanzabilidad de red**: segmentos y reglas entre ellos (a mano o deducidos de Nmap lanzados desde
+- [x] **Alcanzabilidad de red**: segmentos y reglas entre ellos (a mano o deducidos de Nmap lanzados desde
   varios puntos). Un movimiento solo cuenta si la red lo permite.
-- [ ] **Cálculo exacto, sin muestreo**: número de rutas por nodo y arista con programación dinámica sobre el
+- [x] **Cálculo exacto, sin muestreo**: número de rutas por nodo y arista con programación dinámica sobre el
   grafo condensado; puntos de estrangulamiento por dominadores; **corte mínimo** (flujo máximo) para el conjunto
   más pequeño de correcciones que desconecta la entrada de cada objetivo.
-- [ ] **Ruta más probable**, no solo la más corta: cada arista lleva la probabilidad de su hallazgo y la ruta
+- [x] **Ruta más probable**, no solo la más corta: cada arista lleva la probabilidad de su hallazgo y la ruta
   se ordena por el producto.
-- [ ] **Grafo legible con cientos de nodos**: agrupación por segmento o dominio, modo foco, minimapa y dibujo en
+- [x] **Grafo legible con cientos de nodos**: agrupación por segmento o dominio, modo foco, minimapa y dibujo en
   lienzo cuando pasa de 300 nodos. Alternativa accesible en tabla, como ahora.
-- [ ] Paridad TS ↔ Python de todos los algoritmos nuevos en el fichero dorado.
+- [x] Paridad TS ↔ Python de todos los algoritmos nuevos en el fichero dorado.
 
 **Aceptación:** en un grafo sintético de 2.000 nodos y 10.000 aristas el resultado no depende del orden de
 entrada (prueba con barajado); el corte mínimo coincide con el óptimo calculado por fuerza bruta en grafos
 pequeños; el plan voraz actual se conserva y se compara contra el óptimo en la interfaz.
+
+**Resultado (22 de diciembre de 2026).** Los tres puntos de la aceptación son pruebas de `grafo.test.ts`, y el corte
+mínimo, los pasos obligados y el recuento se comparan con la fuerza bruta en grafos al azar. Dos matices. «Sin muestreo»
+tiene un límite que no es nuestro: contar todas las rutas simples con ciclos grandes es #P-completo, así que ahí se
+cuentan las más cortas y se dice. Y el corte mínimo es exacto porque cada hallazgo sale de un solo nodo; si algún día uno
+pudiera abrir pasos desde varios, dejaría de serlo. Por el camino salieron cuatro fallos que ya estaban: el importador de
+BloodHound inventaba el salto de cada cuenta al controlador de dominio y un EPSS de 0,65, el de Nmap inventaba un EPSS de
+0,5, y la segunda importación de cualquiera de los dos pisaba la primera.
 
 ## Fase 11 · Priorización de referencia (1.6.0)
 
