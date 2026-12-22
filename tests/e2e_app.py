@@ -669,7 +669,9 @@ def movil(b):
 
 IDB_HALLAZGOS = """() => new Promise((ok) => {
   const r = indexedDB.open('ctem-nexus');
-  r.onsuccess = () => { try { const g = r.result.transaction('datos').objectStore('datos').get('proyecto'); g.onsuccess = () => ok(g.result ? g.result.findings.length : null); } catch (e) { ok(null); } };
+  r.onsuccess = () => { try { const s = r.result.transaction('datos').objectStore('datos'); const g = s.get('proyecto');
+    // Los proyectos grandes llevan los hallazgos en trozos aparte.
+    g.onsuccess = () => { const t = s.getAll(IDBKeyRange.bound('hallazgos:', 'hallazgos:~')); t.onsuccess = () => ok(g.result ? g.result.findings.length + t.result.flat().length : null); }; } catch (e) { ok(null); } };
   r.onerror = () => ok(null);
 })"""
 

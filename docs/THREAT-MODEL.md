@@ -4,7 +4,7 @@ Un proyecto de CTEM-Nexus es una lista de equipos, sus fallos explotables y el c
 duele. En manos de otra persona es un plan de ataque. Este documento dice qué hace la herramienta para protegerlo, de
 quién lo protege y, sobre todo, **de quién no**.
 
-Vale para la versión 1.5.1. Si algo de aquí no se cumple, es un fallo de seguridad: cómo avisar está en
+Vale para la versión 1.5.2. Si algo de aquí no se cumple, es un fallo de seguridad: cómo avisar está en
 [SECURITY.md](../SECURITY.md).
 
 ## Qué se protege

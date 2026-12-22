@@ -5,9 +5,12 @@
  * la página. Solo vuelve el resultado ya saneado. */
 import { prioritize } from './engine';
 import { simulate } from './simulate';
+import { cifrar, type Llave } from './cripto';
+import { sellar, sha256 } from './integridad';
 import { parseBloodHound, type BloodHoundParseResult } from './bloodhound';
 import { resumirEscenario, type ResumenEscenario } from './escenarios';
 import { parseProject, type Project } from './io';
+import { compararPerfiles, type ComparacionPerfiles } from './perfiles';
 import { gunzipText, parseEpss, parseKev, type EpssCatalog, type KevCatalog } from './intel';
 import { detectFormat, parseScan, resumenEscaneo, UMBRAL_RESUMEN, type DetectedFormat, type ResumenEscaneo, type ScanParse } from './scanners';
 import type { Asset, EngineInput, EngineResult, Finding, ManualEdge, Network, ProfileId, Scenario, SlaPolicy } from './types';
@@ -23,11 +26,16 @@ export type Peticion =
   | { id: number; tipo: 'base'; parte: 'trozo'; findings: Finding[] }
   | { id: number; tipo: 'base'; parte: 'fin'; assets: Asset[]; edges: ManualEdge[] }
   | { id: number; tipo: 'parche'; longitud: number; cambios: [number, Finding][]; assets?: Asset[]; edges?: ManualEdge[] }
-  | { id: number; tipo: 'calcular'; canal: string; profile: ProfileId; slaPolicy: SlaPolicy; scenario: Scenario | null; network: Network | null; fijados: string[]; /** Solo el resumen del escenario, no el resultado entero. */ resumen?: string }
+  | { id: number; tipo: 'calcular'; canal: string; profile: ProfileId; slaPolicy: SlaPolicy; scenario: Scenario | null; network: Network | null; fijados: string[]; /** Solo el resumen del escenario, no el resultado entero. */ resumen?: string; /** Solo las cifras de cada perfil. */ perfiles?: boolean }
   | { id: number; tipo: 'proyecto'; archivo: Blob; /** Datos propios ya autenticados (AES-GCM): se leen tal cual, sin sanear. */ propio?: boolean }
   | { id: number; tipo: 'escaneo'; archivo: Blob; nombre: string }
   /** Los ficheros de una recogida de BloodHound o AzureHound, que se leen juntos. */
-  | { id: number; tipo: 'directorio'; archivos: Blob[] };
+  | { id: number; tipo: 'directorio'; archivos: Blob[] }
+  /** Un proyecto en JSON: con `firmar`, se rellena su huella (escrita a ceros); con `llave`, se cifra. */
+  | { id: number; tipo: 'sellar'; archivo: Blob; firmar: boolean; llave: Llave | null };
+
+/** El fichero listo para descargar y la huella que se apunta en el registro. */
+export interface Sellado { datos: ArrayBuffer; sha256: string }
 
 export type Lectura =
   | { kind: 'scan'; parse: ScanParse; resumen: ResumenEscaneo | null }
@@ -36,12 +44,12 @@ export type Lectura =
   | { kind: 'otro'; fmt: DetectedFormat };
 
 /** Peticiones que se atienden de una vez (las demás sincronizan la copia o calculan sobre ella). */
-export type PeticionTarea = Extract<Peticion, { tipo: 'motor' | 'proyecto' | 'escaneo' | 'directorio' }>;
+export type PeticionTarea = Extract<Peticion, { tipo: 'motor' | 'proyecto' | 'escaneo' | 'directorio' | 'sellar' }>;
 
 export interface Progreso { fase: 'leyendo' | 'analizando'; hecho?: number; total?: number }
 
 export type Respuesta =
-  | { id: number; result: EngineResult | Project | null | Lectura | ResumenEscenario | BloodHoundParseResult; troceado?: string }
+  | { id: number; result: EngineResult | Project | null | Lectura | ResumenEscenario | ComparacionPerfiles | BloodHoundParseResult | Sellado; troceado?: string }
   | { id: number; trozo: unknown[] }
   | { id: number; superado: true }
   | { id: number; error: string }
@@ -64,8 +72,14 @@ export function leerEscaneo(text: string, nombre: string): Lectura {
 }
 
 /** Atiende una petición. `avisar` recibe el progreso (fase y, al analizar XML por partes, bytes recorridos). */
-export async function atender(p: PeticionTarea, avisar: (pr: Progreso) => void = () => {}): Promise<EngineResult | Project | null | Lectura | BloodHoundParseResult> {
+export async function atender(p: PeticionTarea, avisar: (pr: Progreso) => void = () => {}): Promise<EngineResult | Project | null | Lectura | BloodHoundParseResult | Sellado> {
   if (p.tipo === 'motor') return prioritize(p.input);
+  if (p.tipo === 'sellar') {
+    let datos = new Uint8Array(await p.archivo.arrayBuffer());
+    if (p.firmar) datos = await sellar(datos);
+    if (p.llave) datos = await cifrar(p.llave, datos);
+    return { datos: datos.buffer, sha256: await sha256(datos) };
+  }
   if (p.tipo === 'directorio') {
     const textos: string[] = [];
     for (const [i, a] of p.archivos.entries()) {
@@ -111,8 +125,9 @@ export class CopiaMotor {
     return false;
   }
 
-  calcular(p: Extract<Peticion, { tipo: 'calcular' }>): EngineResult | ResumenEscenario {
+  calcular(p: Extract<Peticion, { tipo: 'calcular' }>): EngineResult | ResumenEscenario | ComparacionPerfiles {
     const input: EngineInput = { assets: this.assets, findings: this.findings, edges: this.edges, profile: p.profile, slaPolicy: p.slaPolicy, scenario: p.scenario, network: p.network };
+    if (p.perfiles) return compararPerfiles(input);
     return p.resumen !== undefined ? resumirEscenario(p.resumen, input) : simulate(input, p.fijados);
   }
 }

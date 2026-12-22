@@ -52,6 +52,107 @@ describe('persistencia en IndexedDB', () => {
     expect(((await p.leerProyecto()) as Project).findings).toHaveLength(20000);
   });
 
+  describe('proyectos grandes, por partes', () => {
+    /** Todo lo que hay en la base, en crudo. */
+    const crudo = async (p: typeof import('../lib/persistencia')) => {
+      const s = (await p.abrir()).transaction('datos').objectStore('datos');
+      const leer = <T>(r: IDBRequest<T>) => new Promise<T>((ok) => { r.onsuccess = () => ok(r.result); });
+      const claves = leer(s.getAllKeys()), valores = leer(s.getAll());
+      return { claves: (await claves).map(String).sort(), texto: JSON.stringify(await valores) };
+    };
+    /** Trozos de hallazgos que escribe `fn`. */
+    const trozosEscritos = async (fn: () => Promise<unknown>) => {
+      const put = vi.spyOn(IDBObjectStore.prototype, 'put');
+      await fn();
+      const claves = put.mock.calls.map((c) => String(c[1])).filter((k) => k.startsWith('hallazgos:'));
+      put.mockRestore();
+      return claves;
+    };
+
+    it('solo escribe los trozos que cambian, y se lee igual que se escribió', async () => {
+      const { persistencia: p } = await arrancar();
+      const a = proyecto(5000);
+      expect(await trozosEscritos(() => p.escribirProyecto(a))).toEqual(['hallazgos:0', 'hallazgos:1', 'hallazgos:2']);
+      expect(await trozosEscritos(() => p.escribirProyecto({ ...a, name: 'Otro nombre' }))).toEqual([]);
+      const b = { ...a, findings: a.findings.map((f, i) => (i === 4500 ? { ...f, title: 'Cambiado' } : f)) };
+      expect(await trozosEscritos(() => p.escribirProyecto(b))).toEqual(['hallazgos:2']);
+      expect(await p.leerProyecto()).toEqual(b);
+      // Al crecer y al encoger no quedan restos.
+      const c = { ...b, findings: b.findings.slice(0, 2500) };
+      expect(await trozosEscritos(() => p.escribirProyecto(c))).toEqual(['hallazgos:1']);
+      expect(await p.leerProyecto()).toEqual(c);
+      await p.escribirProyecto(proyecto(3));
+      expect((await crudo(p)).claves).toEqual(['proyecto']);
+      expect(await p.leerProyecto()).toEqual(proyecto(3));
+    });
+
+    it('tras recargar, la primera edición tampoco lo reescribe todo', async () => {
+      const { persistencia: uno } = await arrancar();
+      await uno.escribirProyecto(proyecto(5000));
+      const { persistencia: dos } = await arrancar();
+      const leido = (await dos.leerProyecto()) as Project;
+      expect(await trozosEscritos(() => dos.escribirProyecto({ ...leido, name: 'Editado' }))).toEqual([]);
+    });
+
+    it('si otra pestaña ha escrito entre medias, no se mezclan los dos proyectos', async () => {
+      const { persistencia: uno } = await arrancar();
+      const a = proyecto(5000);
+      await uno.escribirProyecto(a);
+      const { persistencia: dos } = await arrancar();
+      await dos.escribirProyecto({ ...a, findings: a.findings.map((f) => ({ ...f, title: 'De la otra pestaña' })) });
+      expect(await trozosEscritos(() => uno.escribirProyecto({ ...a, name: 'Mío' }))).toHaveLength(3);
+      expect(await uno.leerProyecto()).toEqual({ ...a, name: 'Mío' });
+    });
+
+    it('si falla a mitad, queda entero lo que había', async () => {
+      const { persistencia: p } = await arrancar();
+      const a = proyecto(5000);
+      await p.escribirProyecto(a);
+      const b = { ...a, name: 'A medias', findings: a.findings.map((f) => ({ ...f, title: 'Nuevo' })) };
+      const real = IDBObjectStore.prototype.put;
+      vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, v: unknown, k?: IDBValidKey) {
+        if (k === 'hallazgos:1') throw Object.assign(new Error('quota'), { name: 'QuotaExceededError' });
+        return real.call(this, v, k);
+      });
+      await expect(p.escribirProyecto(b)).rejects.toMatchObject({ name: 'QuotaExceededError' });
+      vi.restoreAllMocks();
+      expect(await p.leerProyecto()).toEqual(a);
+      await p.escribirProyecto(b);
+      expect(await p.leerProyecto()).toEqual(b);
+    });
+
+    it('al cifrar no queda ningún trozo en claro, y al quitar el cifrado vuelve entero', async () => {
+      const { store, persistencia: p, useStore } = await arrancar();
+      await store.hidratar();
+      const a = proyecto(5000);
+      useStore.getState().replaceProject({ ...a, findings: a.findings.map((f) => ({ ...f, title: SECRETO })) });
+      await espera(600);
+      expect((await crudo(p)).texto).toContain(SECRETO);
+      await useStore.getState().activarCifrado('caballo grapa batería correcta');
+      expect((await crudo(p)).claves).toEqual(['marca', 'proyecto']);
+      expect((await crudo(p)).texto).not.toContain(SECRETO);
+      await useStore.getState().desactivarCifrado('caballo grapa batería correcta');
+      expect(((await p.leerProyecto()) as Project).findings).toHaveLength(5000);
+    });
+
+    it('lee lo que guardó una versión anterior, de una pieza', async () => {
+      const a = proyecto(5000);
+      await new Promise<void>((ok) => {
+        const pet = indexedDB.open('ctem-nexus', 1);
+        pet.onupgradeneeded = () => { pet.result.createObjectStore('datos'); };
+        pet.onsuccess = () => {
+          const tx = pet.result.transaction('datos', 'readwrite');
+          tx.objectStore('datos').put(a, 'proyecto');
+          tx.oncomplete = () => { pet.result.close(); ok(); };
+        };
+      });
+      const { persistencia: p } = await arrancar();
+      expect(await p.leerProyecto()).toEqual(a);
+      await p.escribirProyecto({ ...a, name: 'Ya por partes' });
+      expect(await p.leerProyecto()).toEqual({ ...a, name: 'Ya por partes' });
+    });
+  });
+
   it('explica sin jerga por qué no se pudo guardar', async () => {
     const { persistencia: p } = await arrancar();
     expect(p.motivoDe(Object.assign(new Error('x'), { name: 'QuotaExceededError' }))).toBe('el navegador no tiene más espacio para esta web');
@@ -233,7 +334,7 @@ describe('cifrado y bloqueo', () => {
     await s.desactivarCifrado('nueva frase larga');
     expect(useStore.getState().seguridad.cifrado).toBe(false);
     expect(await enDisco(persistencia)).toContain(SECRETO);
-    await expect(store.cifrarConLlaveActual(new Uint8Array(1))).rejects.toThrow();
+    await expect(store.conLlaveActual(async () => 1)).rejects.toThrow();
   });
 
   it('una pestaña abierta desde antes de cifrar no puede volver a dejar el proyecto en claro', async () => {

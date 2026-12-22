@@ -2,6 +2,17 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado semántico. La hoja de ruta está en [ROADMAP.md](ROADMAP.md).
 
+## [1.5.2] - 2026-12-22
+
+### Corregido
+- Exportar un proyecto grande ya no para la página para firmarlo o cifrarlo: se hace en segundo plano, como las
+  importaciones. Los ficheros son iguales que antes, con la misma huella y el mismo cifrado.
+- «Ajustes y datos» traía a la página el resultado completo de cada perfil para enseñar tres cifras. Ahora se calculan
+  en segundo plano y solo vuelven las cifras.
+- Guardar un proyecto grande también paraba la página: cada cambio reescribía todos los hallazgos. Ahora se guardan
+  en trozos de 2.000 y solo se escriben los que cambian. Lo guardado con versiones anteriores se lee sin hacer nada,
+  pero una versión anterior ya no puede abrir lo que guarda esta: se abre vacía, sin tocarlo.
+
 ## [1.5.1] - 2026-12-22
 
 ### Corregido
