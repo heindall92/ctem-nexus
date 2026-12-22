@@ -15,12 +15,17 @@ const countVitest = () => files('frontend/src', /\.test\.ts$/).reduce((n, s) => 
 const countPytest = () => files('backend/tests', /^test_.*\.py$/).reduce((n, s) => n + (s.match(/^\s*def test_/gm)?.length ?? 0), 0);
 
 describe('coherencia del repositorio', () => {
-  it('la versión es la misma en package.json, la API, el README y el CHANGELOG', () => {
+  it('la versión es la misma en package.json, la API, el README, el CHANGELOG y CITATION.cff', () => {
     const api = read('backend/app/__init__.py').match(/__version__ = "([^"]+)"/)?.[1];
     const changelog = read('CHANGELOG.md').match(/^## \[(\d+\.\d+\.\d+)\]/m)?.[1];
     expect(api).toBe(pkg.version);
     expect(changelog).toBe(pkg.version);
     expect(readme).toContain(`version: ${pkg.version}`);
+    // Zenodo archiva la ficha con cada release y su DOI es permanente: la versión y la fecha tienen que ser las de verdad.
+    const cita = read('CITATION.cff');
+    const fecha = read('CHANGELOG.md').match(/^## \[\d+\.\d+\.\d+\] - (\d{4}-\d{2}-\d{2})$/m)?.[1];
+    expect(cita.match(/^version: (.+)$/m)?.[1]).toBe(pkg.version);
+    expect(cita.match(/^date-released: (.+)$/m)?.[1]).toBe(fecha);
   });
 
   it('las cifras de pruebas del README coinciden con las pruebas reales', () => {
