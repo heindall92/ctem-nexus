@@ -7,6 +7,7 @@ import type { Asset, EngineInput, EngineResult, Finding, ManualEdge } from '../e
 import { cambiosEntre, recomponer, TROZO, type Respuesta } from '../engine/tareas';
 import { simulate } from '../engine/simulate';
 import { escenarioActivo, redDe, resumirEscenario, type ResumenEscenario } from '../engine/escenarios';
+import { compararPerfiles, type ComparacionPerfiles } from '../engine/perfiles';
 import MotorWorker from '../engine/tareas.worker?worker&inline';
 import { pedirApi } from './api';
 import { alBloquear, useStore } from '../store/store';
@@ -79,9 +80,9 @@ async function sincronizar(w: Worker, input: EngineInput): Promise<void> {
   if (worker === w) enviado = { findings: input.findings, assets: input.assets, edges };
 }
 
-type Salida = EngineResult | ResumenEscenario;
+type Salida = EngineResult | ResumenEscenario | ComparacionPerfiles;
 /** Pide un cálculo sobre la copia del Worker; sin Worker, lo hace aquí con `aqui`. */
-function pedir<T extends Salida>(input: EngineInput, canal: string, extra: { fijados: string[]; resumen?: string }, aqui: () => T): Promise<T | null> {
+function pedir<T extends Salida>(input: EngineInput, canal: string, extra: { fijados: string[]; resumen?: string; perfiles?: boolean }, aqui: () => T): Promise<T | null> {
   let resultado: Promise<T | null> = Promise.resolve(null);
   const anterior = cola;
   cola = (async () => {
@@ -107,6 +108,10 @@ export const calcularEnSegundoPlano = (input: EngineInput, canal = 'analisis', f
 /** Resumen de un escenario (rutas, objetivos e índice) sin traer a la página el resultado entero. */
 export const resumirEnSegundoPlano = (input: EngineInput, id: string): Promise<ResumenEscenario | null> =>
   pedir(input, `escenario:${id}`, { fijados: [], resumen: id }, () => resumirEscenario(id, input));
+
+/** Las cifras de cada perfil de ponderación, sin traer a la página un resultado entero por perfil. */
+export const compararPerfilesEnSegundoPlano = (input: EngineInput): Promise<ComparacionPerfiles | null> =>
+  pedir(input, 'perfiles', { fijados: [], perfiles: true }, () => compararPerfiles(input));
 
 /** El resultado anterior, sin hallazgos que ya no están en el proyecto (las vistas los buscan por id). */
 function sinHuerfanos(r: EngineResult, input: EngineInput): EngineResult {

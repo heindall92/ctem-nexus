@@ -10,6 +10,7 @@ import { sellar, sha256 } from './integridad';
 import { parseBloodHound, type BloodHoundParseResult } from './bloodhound';
 import { resumirEscenario, type ResumenEscenario } from './escenarios';
 import { parseProject, type Project } from './io';
+import { compararPerfiles, type ComparacionPerfiles } from './perfiles';
 import { gunzipText, parseEpss, parseKev, type EpssCatalog, type KevCatalog } from './intel';
 import { detectFormat, parseScan, resumenEscaneo, UMBRAL_RESUMEN, type DetectedFormat, type ResumenEscaneo, type ScanParse } from './scanners';
 import type { Asset, EngineInput, EngineResult, Finding, ManualEdge, Network, ProfileId, Scenario, SlaPolicy } from './types';
@@ -25,7 +26,7 @@ export type Peticion =
   | { id: number; tipo: 'base'; parte: 'trozo'; findings: Finding[] }
   | { id: number; tipo: 'base'; parte: 'fin'; assets: Asset[]; edges: ManualEdge[] }
   | { id: number; tipo: 'parche'; longitud: number; cambios: [number, Finding][]; assets?: Asset[]; edges?: ManualEdge[] }
-  | { id: number; tipo: 'calcular'; canal: string; profile: ProfileId; slaPolicy: SlaPolicy; scenario: Scenario | null; network: Network | null; fijados: string[]; /** Solo el resumen del escenario, no el resultado entero. */ resumen?: string }
+  | { id: number; tipo: 'calcular'; canal: string; profile: ProfileId; slaPolicy: SlaPolicy; scenario: Scenario | null; network: Network | null; fijados: string[]; /** Solo el resumen del escenario, no el resultado entero. */ resumen?: string; /** Solo las cifras de cada perfil. */ perfiles?: boolean }
   | { id: number; tipo: 'proyecto'; archivo: Blob; /** Datos propios ya autenticados (AES-GCM): se leen tal cual, sin sanear. */ propio?: boolean }
   | { id: number; tipo: 'escaneo'; archivo: Blob; nombre: string }
   /** Los ficheros de una recogida de BloodHound o AzureHound, que se leen juntos. */
@@ -48,7 +49,7 @@ export type PeticionTarea = Extract<Peticion, { tipo: 'motor' | 'proyecto' | 'es
 export interface Progreso { fase: 'leyendo' | 'analizando'; hecho?: number; total?: number }
 
 export type Respuesta =
-  | { id: number; result: EngineResult | Project | null | Lectura | ResumenEscenario | BloodHoundParseResult | Sellado; troceado?: string }
+  | { id: number; result: EngineResult | Project | null | Lectura | ResumenEscenario | ComparacionPerfiles | BloodHoundParseResult | Sellado; troceado?: string }
   | { id: number; trozo: unknown[] }
   | { id: number; superado: true }
   | { id: number; error: string }
@@ -124,8 +125,9 @@ export class CopiaMotor {
     return false;
   }
 
-  calcular(p: Extract<Peticion, { tipo: 'calcular' }>): EngineResult | ResumenEscenario {
+  calcular(p: Extract<Peticion, { tipo: 'calcular' }>): EngineResult | ResumenEscenario | ComparacionPerfiles {
     const input: EngineInput = { assets: this.assets, findings: this.findings, edges: this.edges, profile: p.profile, slaPolicy: p.slaPolicy, scenario: p.scenario, network: p.network };
+    if (p.perfiles) return compararPerfiles(input);
     return p.resumen !== undefined ? resumirEscenario(p.resumen, input) : simulate(input, p.fijados);
   }
 }

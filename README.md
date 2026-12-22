@@ -22,7 +22,7 @@
   <img alt="Tailwind CSS 4" src="https://img.shields.io/badge/Tailwind%20CSS-4-06B6D4?style=flat&logo=tailwindcss&logoColor=white"/>
   <img alt="FastAPI opcional" src="https://img.shields.io/badge/API-FastAPI%20(opcional)-009688?style=flat&logo=fastapi&logoColor=white"/>
   <img alt="Un solo HTML" src="https://img.shields.io/badge/un%20solo-HTML%20sin%20servidor-2E8B57?style=flat"/>
-  <img alt="Pruebas 100% OK" src="https://img.shields.io/badge/pruebas-Vitest%20311%20%C2%B7%20Pytest%2045%20%C2%B7%20e2e%20262-2E8B57?style=flat"/>
+  <img alt="Pruebas 100% OK" src="https://img.shields.io/badge/pruebas-Vitest%20312%20%C2%B7%20Pytest%2045%20%C2%B7%20e2e%20262-2E8B57?style=flat"/>
   <img alt="Ecosistema GRC" src="https://img.shields.io/badge/ecosistema-Rosetta%20%C2%B7%20KAIROS%20%C2%B7%20Studio%20%C2%B7%20AD%20Auditor-6D5DFC?style=flat"/>
   <img alt="Iconos Lucide" src="https://img.shields.io/badge/iconos-Lucide-F56565?style=flat&logo=lucide&logoColor=white"/>
 </p>
@@ -90,7 +90,7 @@ gh attestation verify ctem-nexus.html -R heindall92/ctem-nexus
       <td valign="top"><code>├─</code> <img src="docs/assets/icons/check-check.svg" width="16" height="16" alt="" valign="middle"/> <code>pruebas_calidad:</code><br><br>
         <img src="docs/assets/stack/vitest.svg" height="48" alt="Vitest">
         <img src="docs/assets/stack/pytest.svg" height="48" alt="Pytest"><br>
-        <sub><code>Vitest 311 pruebas · Pytest 45 pruebas · e2e 262 · axe-core 0 infracciones en 348 estados · carga con 50.000 hallazgos en la CI · Paridad exacta TS ↔ Python (golden-demo, 3 perfiles y 4 políticas de plazos)</code></sub>
+        <sub><code>Vitest 312 pruebas · Pytest 45 pruebas · e2e 262 · axe-core 0 infracciones en 348 estados · carga con 50.000 hallazgos en la CI · Paridad exacta TS ↔ Python (golden-demo, 3 perfiles y 4 políticas de plazos)</code></sub>
       </td>
       <td valign="top"><code>╰─</code> <img src="docs/assets/icons/shield-check.svg" width="16" height="16" alt="" valign="middle"/> <code>seguridad_privacidad:</code><br><br>
         <img src="docs/assets/stack/csp.svg" height="48" alt="CSP estricta"><br>
@@ -100,7 +100,7 @@ gh attestation verify ctem-nexus.html -R heindall92/ctem-nexus
   </tbody>
   <tfoot>
     <tr>
-      <td colspan="2"><code>version: 1.5.2&nbsp;&nbsp;·&nbsp;&nbsp;motor: TS + FastAPI&nbsp;&nbsp;·&nbsp;&nbsp;Gartner CTEM · MITRE ATT&amp;CK · ecosistema GRC&nbsp;&nbsp;·&nbsp;&nbsp;pruebas: Vitest 311 · Pytest 45 · e2e 262&nbsp;&nbsp;·&nbsp;&nbsp;licencia: GPLv2</code></td>
+      <td colspan="2"><code>version: 1.5.2&nbsp;&nbsp;·&nbsp;&nbsp;motor: TS + FastAPI&nbsp;&nbsp;·&nbsp;&nbsp;Gartner CTEM · MITRE ATT&amp;CK · ecosistema GRC&nbsp;&nbsp;·&nbsp;&nbsp;pruebas: Vitest 312 · Pytest 45 · e2e 262&nbsp;&nbsp;·&nbsp;&nbsp;licencia: GPLv2</code></td>
     </tr>
   </tfoot>
 </table>
@@ -365,7 +365,7 @@ ctem-nexus/
 
 ## <img src="docs/assets/icons/check-check.svg" width="20" height="20" valign="middle"/> Calidad y pruebas
 
-- **Motor TypeScript:** 311 pruebas con Vitest: fórmula y grafo, importadores con casos hostiles (ZAP, Burp con su DTD inerte, PingCastle y Certipy incluidos), validación ofensiva y *retest*, deduplicación, KEV/EPSS, perfiles y políticas de plazos, riesgo aceptado, ATT&CK y capa de Navigator, simulación, SLA, exportaciones, ecosistema (sobre común, KAIROS con dependencias, ENS AD Auditor, Studio, Rosetta de ida y vuelta, Norvik, MCP-Shield con su sobre hostil y los sobres `bia`, `soa` y `hallazgos` de las herramientas hermanas, que dan exactamente el mismo resultado que sus ficheros nativos), correspondencias sin texto ISO, diccionarios ES/EN, guardado en IndexedDB (migración, cuota agotada, sin almacenamiento), análisis XML por partes, copia del proyecto en el Worker con parches y respuestas en trozos, plan «¿Y si…?» incremental idéntico al anterior en 300 grafos, grafo exacto (corte mínimo, dominadores y número de rutas iguales a la fuerza bruta en grafos al azar, y mismo resultado con 2.000 nodos y 10.000 aristas barajados), escenarios, segmentos, BloodHound y AzureHound, agrupación por CVE, grafo resumido, exportación por partes, cifrado, seudónimos, huellas, propiedades de todos los importadores con ficheros rotos generados al azar y coherencia del repositorio.
+- **Motor TypeScript:** 312 pruebas con Vitest: fórmula y grafo, importadores con casos hostiles (ZAP, Burp con su DTD inerte, PingCastle y Certipy incluidos), validación ofensiva y *retest*, deduplicación, KEV/EPSS, perfiles y políticas de plazos, riesgo aceptado, ATT&CK y capa de Navigator, simulación, SLA, exportaciones, ecosistema (sobre común, KAIROS con dependencias, ENS AD Auditor, Studio, Rosetta de ida y vuelta, Norvik, MCP-Shield con su sobre hostil y los sobres `bia`, `soa` y `hallazgos` de las herramientas hermanas, que dan exactamente el mismo resultado que sus ficheros nativos), correspondencias sin texto ISO, diccionarios ES/EN, guardado en IndexedDB (migración, cuota agotada, sin almacenamiento), análisis XML por partes, copia del proyecto en el Worker con parches y respuestas en trozos, plan «¿Y si…?» incremental idéntico al anterior en 300 grafos, grafo exacto (corte mínimo, dominadores y número de rutas iguales a la fuerza bruta en grafos al azar, y mismo resultado con 2.000 nodos y 10.000 aristas barajados), escenarios, segmentos, BloodHound y AzureHound, agrupación por CVE, grafo resumido, exportación por partes, cifrado, seudónimos, huellas, propiedades de todos los importadores con ficheros rotos generados al azar y coherencia del repositorio.
 - **Motor Python y API:** 45 pruebas con Pytest: endpoints, puerta de la API (token, `Host`, ritmo y tamaño), XML con entidades también en UTF-16, Nmap multipart, fórmulas CSV, paridad con los ficheros dorados (tres perfiles, cuatro políticas de plazos, grafo exacto e importador de directorio), y validación de los sobres de ejemplo (también `bia`, `soa` y los `hallazgos` de ENS AD Auditor y MCP-Shield) contra el esquema JSON, que rechaza datos imposibles.
 - **Navegador (e2e):** 220 comprobaciones con Playwright sobre el HTML autocontenido: CSP, red bloqueada, todas las vistas e importadores (también ZAP, Burp, PingCastle y Certipy), validación registrada y *retest*, grafo con escenarios, objetivos, reglas de red, corte mínimo, lienzo, minimapa, grupos y tabla, simulación, informe en PDF, Jira y GitHub validados, vista Ecosistema con los seis importadores, los sobres de KAIROS, Studio, ENS AD Auditor y MCP-Shield y las cuatro exportaciones, ficheros de ejemplo descargables, inglés completo en 18 pantallas, móvil sin recortes, guardado en IndexedDB que sobrevive a recargar con 6.000 hallazgos y avisa sin espacio, y un Nessus de 81 MB que se cancela, se resume, se agrupa y se importa sin bloquear la página (tablas virtualizadas con `aria-rowcount` y agrupación por CVE con teclado).
 - **Protección (e2e):** 42 comprobaciones más hechas desde fuera: IndexedDB volcado en crudo, el `.ctem` descifrado con Python, `sha256sum -c`, bloqueo por inactividad, arrastrar y soltar, la API arrancada de verdad y `dist/` servido por HTTP como en Pages.

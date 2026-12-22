@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { importFindings, MAX_FILAS, parseProject, type Project } from './io';
 import { planImport } from './merge';
 import { MAX_ITEMS, parseNessus, parseNuclei, parseOpenVas, reducirEscaneo, resumenEscaneo, UMBRAL_RESUMEN, type ScanParse } from './scanners';
+import { compararPerfiles } from './perfiles';
 import { atender, cambiosEntre, CopiaMotor, leerEscaneo, MAX_FICHERO, recomponer, trocear, TROZO, type Lectura, type Progreso } from './tareas';
 import { prioritize } from './engine';
 import { simulate } from './simulate';
@@ -191,6 +192,22 @@ describe('copia del proyecto en el Worker y respuestas en trozos', () => {
     expect(calc()).toEqual(prioritize({ assets: activos, findings: editados, edges: [], profile: 'defecto', slaPolicy: 'estandar' }));
     // «¿Y si…?» sobre la copia = simulate en la página.
     expect(calc(['H0', 'H80'])).toEqual(simulate({ assets: activos, findings: editados, edges: [], profile: 'defecto', slaPolicy: 'estandar' }, ['H0', 'H80']));
+  });
+
+  it('la comparación de perfiles da las cifras del motor, y del Worker vuelven solo ellas', () => {
+    const c = new CopiaMotor();
+    c.aplicar({ id: 0, tipo: 'base', parte: 'inicio' });
+    c.aplicar({ id: 0, tipo: 'base', parte: 'trozo', findings: hallazgos });
+    c.aplicar({ id: 0, tipo: 'base', parte: 'fin', assets: activos, edges: [] });
+    const input = { assets: activos, findings: hallazgos, edges: [], profile: 'ot' as const, slaPolicy: 'estandar' as const };
+    const r = c.calcular({ id: 1, tipo: 'calcular', canal: 'perfiles', profile: 'ot', slaPolicy: 'estandar', scenario: null, network: null, fijados: [], perfiles: true });
+    expect(r).toEqual(compararPerfiles(input));
+    const cifras = compararPerfiles(input);
+    const enUso = new Map(prioritize(input).scored.map((x) => [x.id, x.band]));
+    const banca = prioritize({ ...input, profile: 'banca' });
+    expect(cifras.ot.cambian).toBe(0);
+    expect(cifras.banca).toEqual({ indice: banca.summary.exposureIndex, criticos: banca.scored.filter((x) => x.band === 'critica').length, cambian: banca.scored.filter((x) => enUso.get(x.id) !== x.band).length });
+    expect(cifras.banca.cambian).toBeGreaterThan(0);
   });
 
   it('las listas grandes viajan en trozos y se recomponen igual', () => {

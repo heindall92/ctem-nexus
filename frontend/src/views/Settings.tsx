@@ -7,13 +7,13 @@ import { Integridad, Proteccion } from '../components/Proteccion';
 import { cifradoDisponible } from '../engine/cripto';
 import { ScanUploader } from '../components/ScanUploader';
 import { PROFILE_IDS, PROFILES, type Weights } from '../engine/constants';
-import { prioritize } from '../engine/engine';
+import { compararPerfiles, type ComparacionPerfiles } from '../engine/perfiles';
 import { SOURCE_LABEL } from '../engine/scanners';
-import type { EngineResult, ProfileId } from '../engine/types';
+import type { ProfileId } from '../engine/types';
 import { n1, plural } from '../lib/format';
 import { Modal, TopBar } from '../components/Shell';
 import { Field, PageHeader, ScoreBar, SectionTitle, Segmented, Toggle } from '../components/ui';
-import { calcularEnSegundoPlano, pingApi, UMBRAL_WORKER, useEntrada } from '../lib/analysis';
+import { compararPerfilesEnSegundoPlano, pingApi, UMBRAL_WORKER, useEntrada } from '../lib/analysis';
 import { ponerTokenApi, tokenApi, urlDeApiValida } from '../lib/api';
 import { espacio } from '../lib/persistencia';
 import { chrome, screen, useL } from '../i18n';
@@ -53,35 +53,19 @@ export function Settings() {
     banca: L('Amenaza dirigida (DORA, pruebas TLPT): pesan más la explotación real y la exposición a Internet.', 'Targeted threat (DORA, TLPT testing): real exploitation and Internet exposure weigh more.'),
   };
   const FACTOR: Record<keyof Weights, string> = { severidad: L('Severidad', 'Severity'), explotabilidad: L('Explotabilidad', 'Exploitability'), criticidad: L('Criticidad', 'Criticality'), exposicion: L('Exposición', 'Exposure'), proximidad: L('Proximidad', 'Proximity') };
-  // Comparar perfiles es calcular el motor tres veces: con proyectos grandes, en el Worker (y mientras, «calculando»).
+  // Comparar perfiles es calcular el motor una vez por perfil: con proyectos grandes, en el Worker (y mientras, «calculando»).
   const grande = project.findings.length > UMBRAL_WORKER;
   const base = useEntrada();
-  const entradas = useMemo(() => PROFILE_IDS.map((p) => ({ ...base, profile: p })), [base]);
-  const deUna = useMemo(() => {
-    if (grande || !project.findings.length) return null;
-    return Object.fromEntries(entradas.map((e) => [e.profile, prioritize(e)])) as Record<ProfileId, EngineResult>;
-  }, [grande, entradas, project.findings.length]);
-  const [diferido, setDiferido] = useState<{ de: typeof entradas; r: Record<ProfileId, EngineResult> } | null>(null);
+  const inmediatas = useMemo(() => (grande || !base.findings.length ? null : compararPerfiles(base)), [grande, base]);
+  const [diferidas, setDiferidas] = useState<{ de: typeof base; r: ComparacionPerfiles } | null>(null);
   useEffect(() => {
     if (!grande) return;
     let vigente = true;
-    void Promise.all(entradas.map((e) => calcularEnSegundoPlano(e, `perfil:${e.profile}`))).then((rs) => {
-      if (vigente && rs.every(Boolean)) setDiferido({ de: entradas, r: Object.fromEntries(rs.map((r, i) => [entradas[i].profile, r])) as Record<ProfileId, EngineResult> });
-    });
+    void compararPerfilesEnSegundoPlano(base).then((r) => { if (vigente && r) setDiferidas({ de: base, r }); });
     return () => { vigente = false; };
-  }, [grande, entradas]);
-  const byProfile = deUna ?? (diferido?.de === entradas ? diferido.r : null);
-  const comparando = grande && !byProfile;
-  // Recorre todos los hallazgos: una vez por resultado, no en cada repintado (teclear el nombre, apuntar una exportación…).
-  const cifras = useMemo(() => {
-    if (!byProfile) return null;
-    const cur = new Map(byProfile[profile].scored.map((x) => [x.id, x.band]));
-    return Object.fromEntries(PROFILE_IDS.map((p) => {
-      let criticos = 0, cambian = 0;
-      for (const x of byProfile[p].scored) { if (x.band === 'critica') criticos++; if (cur.get(x.id) !== x.band) cambian++; }
-      return [p, { criticos, cambian }];
-    })) as Record<ProfileId, { criticos: number; cambian: number }>;
-  }, [byProfile, profile]);
+  }, [grande, base]);
+  const cifras = inmediatas ?? (diferidas?.de === base ? diferidas.r : null);
+  const comparando = grande && !cifras;
   const intel = project.intel;
   const urlErr = settings.apiUrl && !urlDeApiValida(settings.apiUrl) ? L('Solo se admite la API de este equipo (p. ej. http://127.0.0.1:8000)', 'Only an API on this computer is allowed (e.g. http://127.0.0.1:8000)') : null;
 
@@ -135,12 +119,12 @@ export function Settings() {
               ))}
             </dl>
             {comparando && <p role="status" className="mt-3 text-xs text-ink-3">{L('Calculando la comparación de perfiles…', 'Computing the profile comparison…')}</p>}
-            {byProfile && cifras && (
+            {cifras && (
               <ul className="grid gap-2 sm:grid-cols-3" aria-label={L('Efecto de cada perfil en este proyecto', 'Effect of each profile on this project')}>
                 {PROFILE_IDS.map((p) => (
                   <li key={p} className="rounded-xl px-3 py-2.5 text-xs shadow-[inset_0_0_0_1px_var(--color-hairline)]" style={p === profile ? { boxShadow: 'inset 0 0 0 1.5px var(--color-accent)' } : undefined}>
                     <div className="font-medium text-ink">{PROFILE_LABEL[p]}</div>
-                    <div className="mt-1 text-ink-3">{L('Índice', 'Index')} <span className="num text-ink">{n1(byProfile[p].summary.exposureIndex)}</span> · {L('críticos', 'critical')} <span className="num text-ink">{cifras[p].criticos}</span></div>
+                    <div className="mt-1 text-ink-3">{L('Índice', 'Index')} <span className="num text-ink">{n1(cifras[p].indice)}</span> · {L('críticos', 'critical')} <span className="num text-ink">{cifras[p].criticos}</span></div>
                     <div className="mt-0.5 text-ink-3">{p === profile ? L('En uso', 'In use') : (() => { const n = cifras[p].cambian; return n === 0 ? L('Ningún hallazgo cambia de banda', 'No finding changes band') : n === 1 ? L('1 hallazgo cambia de banda', '1 finding changes band') : L(`${n} hallazgos cambian de banda`, `${n} findings change band`); })()}</div>
                   </li>
                 ))}

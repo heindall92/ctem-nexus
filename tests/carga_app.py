@@ -124,6 +124,8 @@ def main():
         page.evaluate("window.__largas = []")
         with page.expect_download(timeout=60000) as d:
             page.get_by_role("button", name="Exportar proyecto JSON").click()
+        # La comparación de perfiles llega mientras se exporta: también cuenta.
+        esperar(page, "!document.querySelector('#contenido').textContent.includes('Calculando la comparación')", 60000)
         # Se apunta la exportación, se repinta la vista y se guarda: también cuenta (antes se leía sin esperarlo y el
         # resultado dependía de quién llegara primero).
         esperar(page, f"({S}.project.exportaciones ?? []).length === 1", 30000)
