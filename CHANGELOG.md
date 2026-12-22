@@ -2,6 +2,18 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado semántico. La hoja de ruta está en [ROADMAP.md](ROADMAP.md).
 
+## [1.5.3] - 2026-12-22
+
+### Añadido
+- **CTEM-Nexus se puede citar.** `CITATION.cff` lleva el autor con su ORCID, la licencia y el resumen. GitHub lo ofrece en
+  «Cite this repository» y Zenodo lo usa al archivar cada release y darle un DOI.
+
+### Cambiado
+- El código fuente que acompaña a cada release ya no lleva las instrucciones para asistentes de código ni el material de
+  diseño de terceros. No hacen falta para compilar ni para usar la herramienta.
+
+La aplicación no cambia respecto a la 1.5.2.
+
 ## [1.5.2] - 2026-12-22
 
 ### Corregido

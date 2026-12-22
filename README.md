@@ -100,7 +100,7 @@ gh attestation verify ctem-nexus.html -R heindall92/ctem-nexus
   </tbody>
   <tfoot>
     <tr>
-      <td colspan="2"><code>version: 1.5.2&nbsp;&nbsp;·&nbsp;&nbsp;motor: TS + FastAPI&nbsp;&nbsp;·&nbsp;&nbsp;Gartner CTEM · MITRE ATT&amp;CK · ecosistema GRC&nbsp;&nbsp;·&nbsp;&nbsp;pruebas: Vitest 312 · Pytest 45 · e2e 262&nbsp;&nbsp;·&nbsp;&nbsp;licencia: GPLv2</code></td>
+      <td colspan="2"><code>version: 1.5.3&nbsp;&nbsp;·&nbsp;&nbsp;motor: TS + FastAPI&nbsp;&nbsp;·&nbsp;&nbsp;Gartner CTEM · MITRE ATT&amp;CK · ecosistema GRC&nbsp;&nbsp;·&nbsp;&nbsp;pruebas: Vitest 312 · Pytest 45 · e2e 262&nbsp;&nbsp;·&nbsp;&nbsp;licencia: GPLv2</code></td>
     </tr>
   </tfoot>
 </table>
@@ -351,7 +351,7 @@ ctem-nexus/
 │   ├── golden-demo.json       # Fichero dorado para verificar paridad TS ↔ Python
 │   ├── samples/               # Ficheros de ejemplo de cada importador y del ecosistema
 │   └── schemas/               # Esquema JSON del sobre yrd-ecosistema
-├── ROADMAP.md · CHANGELOG.md · SECURITY.md · CONTRIBUTING.md · NOTICE
+├── ROADMAP.md · CHANGELOG.md · SECURITY.md · CONTRIBUTING.md · NOTICE · CITATION.cff
 ├── docs/
 │   ├── GUIA.md                # De un Nmap a un plan de remediación con SLA
 │   ├── ECOSISTEMA.md          # Intercambio con las herramientas hermanas
@@ -391,6 +391,10 @@ ctem-nexus/
 ## <img src="docs/assets/icons/route.svg" width="20" height="20" valign="middle"/> Hoja de ruta
 
 Las fases 0 a 10 están cerradas: de la higiene del repositorio a la 1.5.0, que calcula el grafo de ataque de forma exacta. Lo que viene, hasta la 2.0 (CVSS 4.0 y SSVC, superficie externa, validación y detección, gobierno y riesgo en euros), está en [ROADMAP.md](ROADMAP.md); los cambios de cada versión, en [CHANGELOG.md](CHANGELOG.md), y cómo colaborar, en [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Cómo citar
+
+Los datos para citar CTEM-Nexus están en [CITATION.cff](CITATION.cff). En GitHub, el botón **Cite this repository** de la columna derecha los da en formato APA y BibTeX.
 
 ## Licencia e independencia
 

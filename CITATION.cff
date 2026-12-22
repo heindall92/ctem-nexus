@@ -1,0 +1,32 @@
+# Cómo citar CTEM-Nexus. GitHub lo usa en «Cite this repository» y Zenodo, para la ficha de cada release archivada.
+# La versión y la fecha las comprueba frontend/src/repo.test.ts contra package.json y CHANGELOG.md.
+cff-version: 1.2.0
+message: "Si usas CTEM-Nexus en un trabajo, un informe o una formación, cítalo con estos datos."
+type: software
+title: "CTEM-Nexus: gestión continua de la exposición a amenazas (CTEM) en el navegador"
+version: 1.5.3
+date-released: 2026-12-22
+license: GPL-2.0-only
+repository-code: "https://github.com/heindall92/ctem-nexus"
+url: "https://heindall92.github.io/ctem-nexus/"
+authors:
+  - given-names: Yoandy
+    family-names: "Ramírez Delgado"
+    orcid: "https://orcid.org/0009-0007-6315-8744"
+abstract: >-
+  Herramienta de código abierto para la gestión continua de la exposición a amenazas (CTEM). Importa resultados de
+  escáneres de vulnerabilidades y de directorio, los prioriza con un cálculo explicable (CVSS, EPSS, CISA KEV y
+  criticidad de negocio), calcula las rutas de ataque hacia los activos críticos con sus puntos de estrangulamiento y
+  el corte mínimo, y genera un plan de remediación con plazos. Funciona entera en el navegador, en un único fichero
+  HTML, sin servidor y sin enviar datos.
+keywords:
+  - ciberseguridad
+  - cybersecurity
+  - continuous threat exposure management
+  - CTEM
+  - vulnerability management
+  - attack paths
+  - risk prioritization
+  - EPSS
+  - CISA KEV
+  - MITRE ATT&CK
