@@ -99,6 +99,11 @@ await page.keyboard.press('Escape');
 
 // 5. Rutas de ataque y puntos de estrangulamiento
 await nav('Rutas de ataque');
+await page.locator('[data-zoom]').waitFor();
+await quiet();  // al cerrar el aviso la página sube
+// Los escenarios y el grafo, no la cabecera: es lo que explica este paso.
+await page.getByTestId('escenarios').evaluate((el) => { document.getElementById('contenido').scrollTop += el.getBoundingClientRect().top - 90; });
+await page.waitForTimeout(400);
 await shot('07-rutas.png');
 
 // 6. ¿Y si…?: el plan que más rutas rompe
