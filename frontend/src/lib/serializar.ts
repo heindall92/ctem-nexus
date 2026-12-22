@@ -1,7 +1,7 @@
 /* El proyecto como fichero, sin congelar la página. Con pocos hallazgos, el JSON de siempre (con sangría, legible).
  * Con muchos, compacto y por partes: cada trozo de hallazgos se convierte en una tarea corta y en su propio Blob, y el
  * fichero final los une sin copiar (con 50.000 hallazgos, hacerlo de una vez bloqueaba medio segundo). */
-import { CEROS, sellar } from '../engine/integridad';
+import { CEROS } from '../engine/integridad';
 import type { Project } from '../engine/io';
 
 export const UMBRAL_EXPORTAR = 2000;
@@ -26,8 +26,5 @@ export async function proyectoComoBlob(p: Project): Promise<Blob> {
   return new Blob(partes, { type: MIME });
 }
 
-/** El mismo JSON con su huella SHA-256 al final (engine/integridad.ts). */
-export async function proyectoSellado(p: Project): Promise<Uint8Array<ArrayBuffer>> {
-  const conHueco = { ...p, integridad: { alg: 'SHA-256', huella: CEROS } };
-  return sellar(new Uint8Array(await (await proyectoComoBlob(conHueco)).arrayBuffer()));
-}
+/** El mismo JSON con el hueco de su huella SHA-256 al final (engine/integridad.ts): lo rellena lib/segundo-plano.ts. */
+export const proyectoPorSellar = (p: Project): Promise<Blob> => proyectoComoBlob({ ...p, integridad: { alg: 'SHA-256', huella: CEROS } } as Project);

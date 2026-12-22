@@ -7,7 +7,8 @@
  * Sin dependencias y sin DOM: se prueba en Node con fake-indexeddb. Los ajustes siguen en localStorage. */
 
 export const DB_NOMBRE = 'ctem-nexus';
-export const DB_VERSION = 1;
+/** 2: los proyectos grandes van en trozos. Una versión anterior de la herramienta no puede abrirla, y así no los pisa. */
+export const DB_VERSION = 2;
 const ALMACEN = 'datos';
 const CLAVE_PROYECTO = 'proyecto';
 /** Sal de la llave con la que está cifrado el proyecto. No existe si está en claro. */
@@ -76,7 +77,51 @@ function operacion<T>(modo: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRe
   }));
 }
 
-export const leerProyecto = (): Promise<unknown> => operacion<unknown>('readonly', (s) => s.get(CLAVE_PROYECTO)).then((v) => v ?? null);
+/* Un proyecto grande se guarda por partes: el resto del proyecto por un lado y los hallazgos en trozos. Guardar 50.000
+ * hallazgos de una vez copia todo en una sola tarea y para la página, y casi siempre ha cambiado uno o ninguno. Cada
+ * escritura lleva un sello: si lo que hay en el disco es lo último que esta pestaña leyó o escribió, solo se escriben los
+ * trozos que han cambiado; si lo ha tocado otra pestaña, se escriben todos. Todo va en una transacción: o entra entero o
+ * no entra nada. */
+export const TROZO_GUARDADO = 2000;
+const CLAVE_TROZOS = 'trozos';
+const claveTrozo = (i: number) => `hallazgos:${i}`;
+interface Indice { n: number; sello: string }
+/** Lo que hay en el disco según la última lectura o escritura de esta pestaña. El estado es inmutable: basta comparar referencias. */
+let conocido: { sello: string; findings: unknown[] } | null = null;
+
+const enTrozos = (p: unknown): p is { findings: unknown[] } =>
+  !!p && typeof p === 'object' && Array.isArray((p as { findings?: unknown }).findings) && (p as { findings: unknown[] }).findings.length > TROZO_GUARDADO;
+
+function trozoIgual(a: unknown[], b: unknown[], i: number): boolean {
+  const desde = i * TROZO_GUARDADO, hasta = Math.min(desde + TROZO_GUARDADO, Math.max(a.length, b.length));
+  for (let k = desde; k < hasta; k++) if (a[k] !== b[k]) return false;
+  return true;
+}
+
+export function leerProyecto(): Promise<unknown> {
+  return abrir().then((db) => new Promise<unknown>((ok, ko) => {
+    const tx = db.transaction(ALMACEN, 'readonly');
+    const s = tx.objectStore(ALMACEN);
+    let proyecto: unknown = null;
+    let indice: Indice | undefined;
+    const trozos: unknown[] = [];
+    s.get(CLAVE_PROYECTO).onsuccess = (e) => { proyecto = (e.target as IDBRequest).result ?? null; };
+    s.get(CLAVE_TROZOS).onsuccess = (e) => {
+      indice = (e.target as IDBRequest).result as Indice | undefined;
+      for (let i = 0; i < (indice?.n ?? 0); i++) s.get(claveTrozo(i)).onsuccess = (x) => { trozos[i] = (x.target as IDBRequest).result; };
+    };
+    tx.oncomplete = () => {
+      if (!indice) { ok(proyecto); return; }
+      if (trozos.length !== indice.n || !trozos.every(Array.isArray)) { ko(new Error('Al proyecto guardado le falta una parte')); return; }
+      const findings = (trozos as unknown[][]).flat();
+      // Si ya se conocía este sello, valen las referencias que tiene el estado, no las de esta copia.
+      if (conocido?.sello !== indice.sello) conocido = { sello: indice.sello, findings };
+      ok({ ...(proyecto as object), findings });
+    };
+    tx.onerror = () => ko(tx.error ?? new Error('Error de IndexedDB'));
+    tx.onabort = () => ko(tx.error ?? new Error('Transacción cancelada'));
+  }));
+}
 
 /** Otra pestaña ha activado, quitado o cambiado el cifrado: escribir desde esta desharía ese cambio. */
 export class ErrorOtraLlave extends Error {
@@ -93,21 +138,46 @@ export function escribirProyecto(proyecto: unknown, marca: string | null = null,
     const tx = db.transaction(ALMACEN, 'readwrite');
     const s = tx.objectStore(ALMACEN);
     let fallo: unknown = null;
+    let escrito: typeof conocido = null;
     const actual = s.get(CLAVE_MARCA);
-    actual.onsuccess = () => {
+    const previo = s.get(CLAVE_TROZOS);
+    previo.onsuccess = () => {
       try {
         if (esperada !== undefined && ((actual.result as string | undefined) ?? null) !== esperada) throw new ErrorOtraLlave();
-        s.put(proyecto, CLAVE_PROYECTO);
+        const antes = previo.result as Indice | undefined;
+        const n = enTrozos(proyecto) ? Math.ceil(proyecto.findings.length / TROZO_GUARDADO) : 0;
+        // Los trozos que sobran se borran siempre: al cifrar no puede quedar nada en claro.
+        for (let i = n; i < (antes?.n ?? 0); i++) s.delete(claveTrozo(i));
+        if (enTrozos(proyecto)) {
+          const { findings } = proyecto;
+          const base = antes && conocido?.sello === antes.sello ? conocido.findings : null;
+          escrito = { sello: `${Date.now()}-${Math.random()}`, findings };
+          s.put({ ...proyecto, findings: [] }, CLAVE_PROYECTO);
+          s.put({ n, sello: escrito.sello } satisfies Indice, CLAVE_TROZOS);
+          // De uno en uno: cada copia es una tarea corta y la página responde entre medias.
+          const seguir = (desde: number) => {
+            let i = desde;
+            while (i < n && base && trozoIgual(base, findings, i)) i++;
+            if (i >= n) return;
+            s.put(findings.slice(i * TROZO_GUARDADO, (i + 1) * TROZO_GUARDADO), claveTrozo(i)).onsuccess = () => {
+              try { seguir(i + 1); } catch (e) { fallo = e; tx.abort(); }
+            };
+          };
+          seguir(0);
+        } else {
+          s.put(proyecto, CLAVE_PROYECTO);
+          s.delete(CLAVE_TROZOS);
+        }
         if (marca === null) s.delete(CLAVE_MARCA); else s.put(marca, CLAVE_MARCA);
       } catch (e) { fallo = e; tx.abort(); }
     };
-    tx.oncomplete = () => ok();
+    tx.oncomplete = () => { conocido = escrito; ok(); };
     tx.onerror = () => ko(fallo ?? tx.error ?? new Error('Error de IndexedDB'));
     tx.onabort = () => ko(fallo ?? tx.error ?? new Error('Transacción cancelada'));
   }));
 }
 
-export const borrarProyecto = (): Promise<void> => operacion<void>('readwrite', (s) => { s.delete(CLAVE_MARCA); s.delete(CLAVE_PROYECTO); });
+export const borrarProyecto = (): Promise<void> => operacion<void>('readwrite', (s) => { s.clear(); });
 
 /** Explicación de un fallo de guardado, sin jerga. */
 export function motivoDe(e: unknown, lang: 'es' | 'en' = 'es'): string {

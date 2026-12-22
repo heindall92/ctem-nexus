@@ -7,14 +7,14 @@ import { acceptRisk, expireExceptions, isoDay, revokeRisk, type ExceptionInput }
 import { statusForValidation, withStatus, type Validation } from '../engine/retest';
 import { applyIntel, type EpssCatalog, type IntelMeta, type KevCatalog } from '../engine/intel';
 import { MAX_ECO_LOG, MAX_IMPORTS, MAX_SNAPSHOTS, type EcoLog, type EnsLink, type ImportLog, type KairosLink, type Project, type RosettaLinkData, type Snapshot } from '../engine/io';
-import { cifradoDisponible, cifrar, derivar, descifrar, descifrarCon, leerCabecera, type Llave } from '../engine/cripto';
+import { cifradoDisponible, derivar, descifrar, descifrarCon, leerCabecera, type Llave } from '../engine/cripto';
 import { MAX_EXPORTACIONES, type Exportacion } from '../engine/integridad';
 import type { MapaSeudonimos } from '../engine/seudonimos';
 import type { ImportPlan } from '../engine/merge';
 import { ESCENARIO_INTERNET, fijarObjetivos, incorporar, sinActivo, type DatosImportados, type ReglasRed } from '../engine/escenarios';
 import type { Asset, Finding, FindingStatus, ManualEdge, NetworkRange, ProfileId, Scenario, SlaPolicy } from '../engine/types';
 import { setFormatLang } from '../lib/format';
-import { leerPropioEnSegundoPlano } from '../lib/segundo-plano';
+import { cifrarEnSegundoPlano, leerPropioEnSegundoPlano } from '../lib/segundo-plano';
 import { proyectoComoBlob } from '../lib/serializar';
 import { load, remove, save, storageBackend } from '../lib/storage';
 import { borrarProyecto, escribirProyecto, leerProyecto, motivoDe, pedirPersistencia, type Almacen, type EstadoGuardado } from '../lib/persistencia';
@@ -439,7 +439,7 @@ async function escribirEnIndexedDB(project: Project): Promise<boolean> {
   await borrando;
   if (!llave) { await escribirProyecto(project, null, marca); marca = null; return true; }
   const k = llave;
-  const bytes = await cifrar(k, await (await proyectoComoBlob(project)).arrayBuffer());
+  const bytes = await cifrarEnSegundoPlano(await proyectoComoBlob(project), k);
   if (llave !== k) return false;
   await escribirProyecto(bytes, k.sal, marca);
   marca = k.sal;
@@ -545,9 +545,9 @@ async function desbloquear(frase: string): Promise<void> {
   if (expired.length) { useStore.getState().notify(expiredText(expired, useStore.getState().lang), 'info'); programarGuardado(0); }
 }
 
-/** Cifra con la llave en uso (exportación .ctem). Mismo formato y misma frase que lo guardado. */
-export function cifrarConLlaveActual(claro: BufferSource): Promise<Uint8Array<ArrayBuffer>> {
-  return llave ? cifrar(llave, claro) : Promise.reject(new Error('El proyecto no está cifrado.'));
+/** Presta la llave en uso (exportación .ctem): el fichero se abre con la misma frase que lo guardado. No es extraíble. */
+export function conLlaveActual<T>(usar: (k: Llave) => Promise<T>): Promise<T> {
+  return llave ? usar(llave) : Promise.reject(new Error('El proyecto no está cifrado.'));
 }
 
 /** Lee el proyecto guardado (IndexedDB) y migra el del formato antiguo (localStorage). Exportado para las pruebas. */

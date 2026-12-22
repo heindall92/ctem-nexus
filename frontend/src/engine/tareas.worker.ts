@@ -1,13 +1,19 @@
 /* Web Worker de CTEM-Nexus. Guarda una copia del proyecto (que la página mantiene al día con lo que cambia) y calcula
- * sobre ella el motor, «¿Y si…?» y la comparación de perfiles; también lee proyectos, escaneos y catálogos.
+ * sobre ella el motor, «¿Y si…?» y la comparación de perfiles; también lee proyectos, escaneos y catálogos, y firma lo que se
+ * exporta.
  *
  * Los cálculos van por canales: si llega otro del mismo canal antes de empezar, el anterior se da por superado (con
  * 50.000 hallazgos, cada cálculo es un segundo: no tiene sentido hacer los que ya nadie espera). Las listas grandes
  * vuelven en trozos para que la página no se bloquee al recibirlas. */
 import { atender, CopiaMotor, trocear, type Peticion, type Respuesta } from './tareas';
 
-const ctx = self as unknown as { onmessage: ((e: MessageEvent<Peticion>) => void) | null; postMessage: (m: Respuesta) => void };
-const enviar = (id: number, result: unknown) => { for (const m of trocear(id, result)) ctx.postMessage(m); };
+const ctx = self as unknown as { onmessage: ((e: MessageEvent<Peticion>) => void) | null; postMessage: (m: Respuesta, transferir?: Transferable[]) => void };
+const enviar = (id: number, result: unknown) => {
+  // Un fichero ya firmado se entrega sin copiarlo.
+  const datos = (result as { datos?: unknown } | null)?.datos;
+  if (datos instanceof ArrayBuffer) { ctx.postMessage({ id, result } as Respuesta, [datos]); return; }
+  for (const m of trocear(id, result)) ctx.postMessage(m);
+};
 const fallo = (id: number, err: unknown) => ctx.postMessage({ id, error: err instanceof Error ? err.message : String(err) });
 
 const copia = new CopiaMotor();
