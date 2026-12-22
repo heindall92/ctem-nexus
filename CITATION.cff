@@ -7,6 +7,8 @@ title: "CTEM-Nexus: gestión continua de la exposición a amenazas (CTEM) en el 
 version: 1.5.3
 date-released: 2026-12-22
 license: GPL-2.0-only
+# DOI general de Zenodo: lleva siempre a la última versión archivada. Cada release tiene además el suyo.
+doi: 10.5281/zenodo.25544258
 repository-code: "https://github.com/heindall92/ctem-nexus"
 url: "https://heindall92.github.io/ctem-nexus/"
 authors:

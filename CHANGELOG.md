@@ -2,6 +2,11 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado semántico. La hoja de ruta está en [ROADMAP.md](ROADMAP.md).
 
+## [Sin publicar]
+
+### Añadido
+- El DOI de CTEM-Nexus, [10.5281/zenodo.25544258](https://doi.org/10.5281/zenodo.25544258), en el README y en `CITATION.cff`.
+
 ## [1.5.3] - 2026-12-22
 
 ### Añadido
