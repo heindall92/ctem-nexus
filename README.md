@@ -14,6 +14,7 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="Licencia GPLv2" src="https://img.shields.io/badge/LICENCIA-GPLv2-4169A1?style=flat"/></a>
+  <a href="https://doi.org/10.5281/zenodo.25544258"><img alt="DOI 10.5281/zenodo.25544258" src="https://img.shields.io/badge/DOI-10.5281%2Fzenodo.25544258-1682D4?style=flat"/></a>
   <img alt="Gartner CTEM" src="https://img.shields.io/badge/Gartner-CTEM%205%20fases-E07B39?style=flat"/>
   <img alt="CISA KEV + EPSS" src="https://img.shields.io/badge/se%C3%B1ales-CVSS%20%C2%B7%20EPSS%20%C2%B7%20KEV-D9534F?style=flat"/>
   <img alt="MITRE ATT&CK" src="https://img.shields.io/badge/MITRE-ATT%26CK%20%C2%B7%20Navigator-C2410C?style=flat"/>
@@ -395,6 +396,8 @@ Las fases 0 a 10 están cerradas: de la higiene del repositorio a la 1.5.0, que 
 ## Cómo citar
 
 Los datos para citar CTEM-Nexus están en [CITATION.cff](CITATION.cff). En GitHub, el botón **Cite this repository** de la columna derecha los da en formato APA y BibTeX.
+
+DOI: [10.5281/zenodo.25544258](https://doi.org/10.5281/zenodo.25544258). Lleva siempre a la última versión archivada en Zenodo. Para citar una versión concreta, usa el DOI propio que aparece en su ficha.
 
 ## Licencia e independencia
 
