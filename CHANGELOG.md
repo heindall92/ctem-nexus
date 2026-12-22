@@ -2,6 +2,12 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado semántico. La hoja de ruta está en [ROADMAP.md](ROADMAP.md).
 
+## [1.5.1] - 2026-12-22
+
+### Corregido
+- Al abrir un panel con el equipo muy cargado, el foco saltaba al panel después de que empezaras a escribir y se perdía
+  lo que tecleabas en ese instante. Pasaba en todos los paneles y ventanas.
+
 ## [1.5.0] - 2026-12-22
 
 Grafo exacto: hasta ahora el grafo solo partía de Internet, daba por objetivo cualquier activo de criticidad 5 y contaba
